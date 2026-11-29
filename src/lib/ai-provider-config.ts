@@ -8,7 +8,7 @@ import {
   encryptAiCredential,
 } from "@/lib/ai-provider-secrets";
 
-export const MANAGED_AI_PROVIDER_IDS = ["z.ai", "z.ai-free", "openai", "groq", "openrouter", "gemini", "cerebras", "mistral"] as const;
+export const MANAGED_AI_PROVIDER_IDS = ["z.ai", "z.ai-free", "openai", "groq", "openrouter", "gemini", "cerebras", "mistral", "node71"] as const;
 export type ManagedAiProviderId = (typeof MANAGED_AI_PROVIDER_IDS)[number];
 
 const PROVIDER_SET = new Set<string>(MANAGED_AI_PROVIDER_IDS);

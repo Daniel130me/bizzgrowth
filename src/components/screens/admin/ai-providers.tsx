@@ -31,6 +31,7 @@ const PROVIDER_META: Record<ManagedAiProviderId, { label: string; defaultModel: 
   gemini: { label: "Google Gemini", defaultModel: "gemini-2.0-flash" },
   cerebras: { label: "Cerebras", defaultModel: "gpt-oss-120b" },
   mistral: { label: "Mistral", defaultModel: "mistral-medium-latest" },
+  node71: { label: "node71 AI", defaultModel: "nellovia-qwen-27b" },
 };
 
 type ProviderResponse = {

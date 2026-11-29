@@ -213,7 +213,7 @@ export function AiGatewaySettings() {
                   <p className="mt-0.5 pl-7 text-xs leading-relaxed text-muted-foreground">
                     {p.kind === "platform"
                       ? `${p.model} · ${p.note}`
-                      : `Model: ${p.model} · ${p.configured ? `${p.keyCount} key${p.keyCount > 1 ? "s" : ""}` : "no key set"} · set via ${p.envKeys}${p.envModel ? ` / ${p.envModel}` : ""}`}
+                      : `Model: ${p.model} · ${p.configured ? `${p.keyCount} key${p.keyCount > 1 ? "s" : ""}` : p.note ?? "no key set"} · set via ${p.envKeys}${p.envModel ? ` / ${p.envModel}` : ""}`}
                   </p>
                   {(p.keys ?? []).length > 0 ? (
                     <ul className="mt-2 space-y-1.5 pl-7" aria-label={`${p.label} keys`}>
@@ -294,8 +294,11 @@ CEREBRAS_API_KEY=csk-...
 CEREBRAS_MODEL=gpt-oss-120b
 MISTRAL_API_KEY=...
 MISTRAL_MODEL=mistral-medium-latest
+NODE71_BASE_URL=https://...modal.run/v1   # node71 AI, the owner's own model
+NODE71_API_KEY=...
+NODE71_MODEL=nellovia-qwen-27b
 # Optional priority order (default: z.ai first):
-AI_GATEWAY_ORDER=z.ai,openai,groq,openrouter,gemini,z.ai-free,cerebras,mistral`}
+AI_GATEWAY_ORDER=z.ai,openai,groq,openrouter,gemini,z.ai-free,cerebras,mistral,node71`}
           </pre>
           <p>
             Several keys per provider are rotated least-recently-used first to spread load. A rate-limited key cools

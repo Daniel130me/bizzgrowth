@@ -2,8 +2,8 @@
 // failover. Providers are tried in priority order; if one fails (bad key,
 // rate limit, outage, timeout) the next takes over immediately.
 //
-// Providers: z.ai, OpenAI, Groq, OpenRouter, Google Gemini (all via their
-// OpenAI-compatible endpoints).
+// Providers: z.ai, OpenAI, Groq, OpenRouter, Google Gemini, Cerebras, Mistral
+// and node71 AI (the owner's own model) — all via OpenAI-compatible endpoints.
 //
 // Credentials NEVER live in the browser. Existing environment keys remain
 // supported; administrator-managed keys are AES-256-GCM encrypted in the
@@ -19,7 +19,7 @@
 // Optionally prefix a key with a label so contributors can be identified:
 //   GROQ_API_KEY_2=ada:gsk_abc…          → shown as "ada"
 // Unlabelled keys are shown as "groq#1", "groq#2", … in configuration order.
-// Same prefixes for ZAI_, ZAI_FREE_, OPENAI_, OPENROUTER_, GEMINI_, CEREBRAS_ and MISTRAL_.
+// Same prefixes for ZAI_, ZAI_FREE_, OPENAI_, OPENROUTER_, GEMINI_, CEREBRAS_, MISTRAL_ and NODE71_.
 // Duplicates are ignored.
 //
 // Rotation: within a provider, healthy keys are used least-recently-used
@@ -51,7 +51,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import ZAI from "z-ai-web-dev-sdk";
-import { providerRequestOptions, type GatewayReasoningEffort } from "@/lib/ai-gateway-request";
+import { chatCompletionsUrl, providerRequestOptions, type GatewayReasoningEffort } from "@/lib/ai-gateway-request";
 import {
   refreshRuntimeAiProviderConfig,
   runtimeAiProviderConfig,
@@ -66,6 +66,8 @@ interface ProviderDef {
   label: string;
   kind: "platform" | "openai-compatible";
   baseUrl?: string;
+  /** Env var holding the endpoint, for a provider with no fixed URL (node71). */
+  envBaseUrl?: string;
   envKeys?: string;
   envModel?: string;
   defaultModel: string;
@@ -150,9 +152,32 @@ const PROVIDER_DEFS: ProviderDef[] = [
     envModel: "MISTRAL_MODEL",
     defaultModel: "mistral-medium-latest",
   },
+  {
+    // The owner's own deployment: Qwen/Qwen3.8-27B served as
+    // "nellovia-qwen-27b" on one H200 on Modal. No fixed URL — NODE71_BASE_URL
+    // holds it (host, ".../v1" or the full ".../chat/completions" all work);
+    // without it the provider is skipped. Modal may scale to zero, so the first
+    // call after a quiet spell can be slow: it gets the normal share of the
+    // request's time like any provider and fails over when it runs out (the
+    // request still wakes the container for the next call).
+    id: "node71",
+    label: "node71 AI",
+    kind: "openai-compatible",
+    envBaseUrl: "NODE71_BASE_URL",
+    envKeys: "NODE71_API_KEY",
+    envModel: "NODE71_MODEL",
+    defaultModel: "nellovia-qwen-27b",
+    defaultKeysNote: "Set NODE71_BASE_URL to the deployment's URL — without it node71 AI is skipped.",
+  },
 ];
 
-const DEFAULT_ORDER: GatewayProviderId[] = ["z.ai", "openai", "groq", "openrouter", "gemini", "z.ai-free", "cerebras", "mistral"];
+/** The endpoint a provider is called at: its fixed URL, or the one its env var holds. Null = not set. */
+function providerBaseUrl(def: ProviderDef): string | null {
+  if (def.envBaseUrl) return chatCompletionsUrl(process.env[def.envBaseUrl]);
+  return def.baseUrl ?? null;
+}
+
+const DEFAULT_ORDER: GatewayProviderId[] = ["z.ai", "openai", "groq", "openrouter", "gemini", "z.ai-free", "cerebras", "mistral", "node71"];
 
 /**
  * Call profiles. "default" keeps AI_GATEWAY_ORDER for every existing feature.
@@ -461,6 +486,8 @@ interface Route {
   fingerprint: string;
   provider: ProviderDef;
   model: string;
+  /** Chat-completions endpoint (undefined for the platform provider). */
+  baseUrl?: string;
   apiKey?: string; // undefined for the platform provider
 }
 
@@ -514,6 +541,8 @@ function buildRoutes(profile: GatewayProfile = "default", rotate = false): Route
       });
       continue;
     }
+    const baseUrl = providerBaseUrl(def);
+    if (!baseUrl) continue; // no endpoint configured (node71 without NODE71_BASE_URL)
     const keys = keysFor(def);
     const model = (managed.model || process.env[def.envModel!] || def.defaultModel).trim();
     const group: Route[] = keys.map((k) => ({
@@ -524,6 +553,7 @@ function buildRoutes(profile: GatewayProfile = "default", rotate = false): Route
       fingerprint: k.fingerprint,
       provider: def,
       model,
+      baseUrl,
       apiKey: k.apiKey,
     }));
     if (rotate && group.length > 1) {
@@ -560,11 +590,11 @@ async function callOpenAiCompatible(
   reasoningEffort: GatewayReasoningEffort = "low",
 ): Promise<{ text: string; usage?: CompletionUsage }> {
   if (!route.apiKey) throw new Error("missing key");
-  if (!route.provider.baseUrl) throw new Error("missing base URL");
+  if (!route.baseUrl) throw new Error("missing base URL");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(route.provider.baseUrl, {
+    const res = await fetch(route.baseUrl, {
       method: "POST",
       signal: controller.signal,
       headers: {
@@ -1107,6 +1137,7 @@ export async function getGatewaySnapshot(): Promise<GatewaySnapshot> {
       envKeys: def.envKeys,
       envKeyVars: keyVarNames(def.envKeys!),
       envModel: def.envModel,
+      ...(def.envBaseUrl && !providerBaseUrl(def) ? { note: def.defaultKeysNote } : {}),
     };
   });
   return {

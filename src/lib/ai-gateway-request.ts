@@ -4,19 +4,36 @@ export type GatewayReasoningEffort = "low" | "medium";
 
 const REASONING_TOKEN_HEADROOM = 1024;
 
+/** What is sent as reasoning_effort: the gateway's two levels, or "none" to switch reasoning off. */
+type SentReasoningEffort = GatewayReasoningEffort | "none";
+
 type ProviderRequestOptions =
   | {
       max_completion_tokens: number;
       max_tokens?: never;
       thinking?: never;
-      reasoning_effort?: GatewayReasoningEffort;
+      reasoning_effort?: SentReasoningEffort;
     }
   | {
       max_tokens: number;
       max_completion_tokens?: never;
       thinking?: { type: "disabled" | "enabled" };
-      reasoning_effort?: GatewayReasoningEffort;
+      reasoning_effort?: SentReasoningEffort;
     };
+
+/**
+ * The full chat-completions URL for an endpoint the owner configures
+ * (NODE71_BASE_URL). Accepts the bare host, the ".../v1" base most
+ * OpenAI-compatible servers document, or the full ".../chat/completions" URL.
+ * Returns null when nothing usable is set, so the provider is skipped.
+ */
+export function chatCompletionsUrl(raw: string | undefined | null): string | null {
+  const value = (raw ?? "").trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/\s]+/i.test(value)) return null;
+  if (/\/chat\/completions$/i.test(value)) return value;
+  if (/\/v\d+$/i.test(value)) return `${value}/chat/completions`;
+  return `${value}/v1/chat/completions`;
+}
 
 /**
  * Translate the gateway's provider-neutral options into each provider's
@@ -56,6 +73,17 @@ export function providerRequestOptions(
       };
     }
     return { max_tokens: maxTokens, thinking: { type: "disabled" } };
+  }
+
+  if (provider === "node71") {
+    // The owner's own Qwen3.8-27B on Modal (vLLM-style OpenAI-compatible API).
+    // Qwen3 thinks by default and its reasoning counts against max_tokens, so
+    // a long think could use up the budget and leave a blank answer (as other
+    // providers did on 2026-11-25). Reasoning stays OFF ("none", the value the
+    // owner tested) for every profile, including quality: the maths is done in
+    // code, and on one GPU a long think also risks the time limit. The headroom
+    // is a safety margin in case the server thinks anyway; it is only a cap.
+    return { max_tokens: maxTokens + REASONING_TOKEN_HEADROOM, reasoning_effort: "none" };
   }
 
   // gpt-oss (Groq, OpenRouter) counts its reasoning against max_tokens too:
