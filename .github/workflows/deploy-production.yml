@@ -6,10 +6,18 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      deploy_digitalocean:
+        description: Deploy the published image to the existing DigitalOcean Droplet
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: production-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # New commits replace older queued/in-progress CI runs. A manually requested
+  # DigitalOcean release is never cancelled by an unrelated push.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -89,7 +97,10 @@ jobs:
           provenance: mode=max
           sbom: true
 
+  # Keep the existing DigitalOcean deployment intact, but only run it when
+  # explicitly requested from the Actions UI with deploy_digitalocean=true.
   deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_digitalocean == true
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -105,9 +116,9 @@ jobs:
           SSH_KNOWN_HOSTS: ${{ secrets.DROPLET_SSH_KNOWN_HOSTS }}
         run: |
           install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
           chmod 600 "$HOME/.ssh/deploy_key"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Validate deployment settings
@@ -142,11 +153,11 @@ jobs:
           port="${DEPLOY_PORT:-22}"
           target="$DEPLOY_USER@$DEPLOY_HOST"
           ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" "mkdir -p '$DEPLOY_PATH/deploy'"
-          scp -i "$HOME/.ssh/deploy_key" -P "$port" \
+          scp -i "$HOME/.ssh/deploy_key" -P "$port" \\
             compose.production.yaml "$target:$DEPLOY_PATH/compose.production.yaml"
-          scp -i "$HOME/.ssh/deploy_key" -P "$port" \
+          scp -i "$HOME/.ssh/deploy_key" -P "$port" \\
             deploy/nginx.conf.template deploy/deploy-production.sh deploy/renew-certificates.sh "$target:$DEPLOY_PATH/deploy/"
-          ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" \
+          ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" \\
             "chmod 750 '$DEPLOY_PATH/deploy/deploy-production.sh' '$DEPLOY_PATH/deploy/renew-certificates.sh'"
 
       - name: Pull image and restart healthy services
@@ -163,7 +174,7 @@ jobs:
         run: |
           port="${DEPLOY_PORT:-22}"
           target="$DEPLOY_USER@$DEPLOY_HOST"
-          printf '%s' "$GHCR_TOKEN" | ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" \
+          printf '%s' "$GHCR_TOKEN" | ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" \\
             "docker login ghcr.io --username '$GHCR_USERNAME' --password-stdin"
-          ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" \
+          ssh -i "$HOME/.ssh/deploy_key" -p "$port" "$target" \\
             "APP_IMAGE='$APP_IMAGE' IMAGE_TAG='$IMAGE_TAG' '$DEPLOY_PATH/deploy/deploy-production.sh' '$DEPLOY_PATH'"
