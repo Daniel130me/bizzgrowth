@@ -1,0 +1,75 @@
+# Nellovia on Render
+# This service deploys the repository's existing Dockerfile from main.
+# Render waits for GitHub CI checks to pass before each automatic deploy.
+services:
+  - type: web
+    name: nellovia
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    branch: main
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=320
+      - key: AI_GATEWAY_ORDER
+        value: z.ai,openai,groq,openrouter,gemini
+      - key: AI_GATEWAY_TIMEOUT_MS
+        value: "45000"
+      - key: AI_GATEWAY_FAST_TIMEOUT_MS
+        value: "20000"
+      - key: AI_GATEWAY_COOLDOWN_MS
+        value: "60000"
+      - key: BIZZ_AI_DISABLED
+        value: "0"
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: OPENROUTER_MODEL
+        value: "@preset/node71-chat"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ZAI_MODEL
+        value: glm-4.5-flash
+      - key: ZAI_FREE_MODEL
+        value: glm-4.7-flash
+      - key: CEREBRAS_MODEL
+        value: gpt-oss-120b
+      - key: MISTRAL_MODEL
+        value: mistral-medium-latest
+      - key: NODE71_BASE_URL
+        value: https://kosokodaniel--ep-nellovia-qwen-27b-server.eu-west.modal.direct/v1/chat/completions
+      - key: NODE71_MODEL
+        value: nellovia-qwen-27b
+      - key: AI_GATEWAY_USAGE_FILE
+        value: .ai-gateway/usage.json
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ZAI_API_KEY
+        sync: false
+      - key: ZAI_FREE_API_KEY
+        sync: false
+      - key: MISTRAL_API_KEY
+        sync: false
+      - key: AI_CREDENTIALS_ENCRYPTION_KEY
+        sync: false
+      - key: NODE71_API_KEY
+        sync: false
