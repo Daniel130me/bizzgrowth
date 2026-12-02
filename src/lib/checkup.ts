@@ -57,6 +57,8 @@ export interface BusinessFacts {
   repeat?: string;
   /** What the owner thinks is causing the problem — their own observations and hunches. */
   ownerTheory?: string;
+  /** What is behind missed work, staff leaving or complaints, in their words (when those came up). */
+  deliveryTrouble?: string;
   /**
    * Other things holding the business back, in the owner's words (up to 3).
    * Captured in the checkup with one question, never diagnosed there — each
@@ -104,6 +106,12 @@ export interface MoneyUpdates {
 }
 
 export interface MoneyFacts {
+  /**
+   * false when these are only the money basics every checkup asks (money in and out,
+   * anything owed) and the owner did not come in with a payment they can't cover.
+   * Missing (older checkups) means money trouble, which is all they were kept for then.
+   */
+  trouble?: boolean;
   /** What they have to pay soon, or already owe: what, how much they must pay, and when. */
   due: DueItem[];
   /** The cash the business has now to pay with, in their words. */
@@ -122,6 +130,8 @@ export interface MoneyFacts {
   platformFees?: string;
   /** Whether whoever they owe has agreed a payment plan or part payment before. */
   owedFlex?: string;
+  /** Whether customers pay on time, and whether one customer brings in most of the money, in their words. */
+  gettingPaid?: string;
 }
 
 export interface DiagnosisDelta {
@@ -199,6 +209,12 @@ export interface DiagnosisContent {
   /** What the latest check-in taught us, shown on top of the diagnosis. */
   update?: { at: string; note: string };
   /**
+   * When the owner changed a figure this read was written from (corrected it, or a check-in
+   * updated it). Its worked-out lines are already redone; its words may no longer fit, so the
+   * page says so and offers to write it again.
+   */
+  numbersChangedAt?: string;
+  /**
    * Their money, worked out in code from their own figures (what's due against
    * what they have; money in against running costs). Owners in money trouble only.
    */
@@ -260,6 +276,8 @@ export interface AskAnswerContent {
   verified?: boolean;
   /** A new problem the question described — offered as a challenge to add, in one tap. */
   newChallenge?: NoticedChallenge | null;
+  /** How the figures were worked out — by Nellovia's calculators, from the owner's own numbers. */
+  workings?: string[];
 }
 
 /**
@@ -287,6 +305,8 @@ export interface BusinessContextPayload {
   coaching?: {
     active?: { title: string; kind: string; day: number; days: number; measure?: string; baseline?: string; nextCheckIn?: string } | null;
     learnings?: string[];
+    /** What they told Nellovia in check-ins, in their own words (see checkinWords). */
+    said?: string[];
   } | null;
   /** Their list of challenges (one worked on at a time), so answers can connect to it. */
   challenges?: { id: string; title: string; status: string; stage: string; note?: string }[] | null;
@@ -384,10 +404,29 @@ export type SlotKey =
   | "coverPlan"
   | "pricesChanged"
   | "platformFees"
-  | "owedFlex";
+  | "owedFlex"
+  // Asked of every business: whether customers pay on time, and whether one customer is most of the money.
+  | "gettingPaid"
+  // Asked when answers show work being missed, staff leaving or complaints: what is behind it.
+  | "deliveryTrouble";
 
 /** The money questions, in the order a consultant would ask them. */
 export const MONEY_SLOTS: SlotKey[] = ["moneyDue", "otherDebts", "cashNow", "moneyInOut", "coverPlan", "pricesChanged", "platformFees", "owedFlex"];
+
+/**
+ * The money basics every checkup asks, whatever the owner came in asking for:
+ * whether money in covers the running costs, and whether anything is owed.
+ * Owners who ask for "more customers" often have a cash, tax or cost problem
+ * they haven't connected — a consultant checks before recommending growth.
+ */
+export const HEALTH_SLOTS: SlotKey[] = ["moneyInOut", "otherDebts"];
+
+/** Customers who are other businesses, or work on contracts or credit: payment timing and one big customer matter most. */
+export function servesBusinesses(slots: Partial<Pick<CheckupSlots, "targetMarket" | "sells">>): boolean {
+  return /\b(business(es)?|compan(y|ies)|corporate|offices?|banks?|hotels?|schools?|hospitals?|government|contracts?|clients? on (credit|account)|on credit|invoices?|wholesale|retailers|shops|restaurants|organi[sz]ations?|ngos?|estates?|facilit(y|ies))\b/i.test(
+    `${slots.targetMarket ?? ""} ${slots.sells ?? ""}`,
+  );
+}
 
 export const SLOT_KEYS: SlotKey[] = [
   "businessType",
@@ -413,6 +452,8 @@ export const SLOT_KEYS: SlotKey[] = [
   "ownerTheory",
   "otherChallenges",
   ...MONEY_SLOTS,
+  "gettingPaid",
+  "deliveryTrouble",
 ];
 
 /**
@@ -424,12 +465,50 @@ export const SLOT_KEYS: SlotKey[] = [
  */
 export const DEPTH_SLOTS: SlotKey[] = ["pricePresentation", "lostReason", "proof", "repeat", "capacity"];
 
+/** Staff leaving, work missed or done late, complaints, wages paid late — in their own words. */
+export const STAFF_TROUBLE_RE =
+  /\b(staff|workers?|cleaners?|employees?|drivers?|people|team|hands)\b[^.?!]{0,40}\b(left|leaving|quit|quitting|resign\w*|walked out)\b|\b(turnover|missed (cleans?|jobs?|deliver\w*|work|orders?|shifts?)|complain\w*|late wages?|wages? (are |were |was )?(paid )?late|pa(y|id|ying) (the )?(staff|wages|salar\w*) late|short[- ]staffed|can'?t keep (staff|workers|people))\b/i;
+
+/** Customers who pay late, or one customer who is most of the money — from their own answer. */
+export function paysLateOrConcentrated(gettingPaid: string | undefined): boolean {
+  const t = (gettingPaid ?? "").toLowerCase();
+  if (!t.trim()) return false;
+  if (/\bon time\b/.test(t) && !/\b(not|don'?t|never|rarely)\b[^.]{0,20}\bon time\b|\bbut\b/.test(t)) return false;
+  return /\b(late|slow|weeks?|months?|\d+\s*days|overdue|owes? (me|us)|haven'?t paid|not paid|one (customer|client)|most of (my|our|the) (money|income|sales|revenue)|big(gest)? (client|customer))\b/.test(t);
+}
+
+/**
+ * Follow-up questions their answers call for, wherever they came up: work being missed or
+ * staff leaving opens what is behind it (and whether wages are paid late), and slow payers or
+ * one big customer open how much cash there is to run on. A consultant digs where it hurts.
+ */
+export function troubleSlots(
+  slots: Partial<Pick<CheckupSlots, "capacity" | "lostReason" | "ownerTheory" | "bottleneck" | "repeat" | "otherChallenges" | "gettingPaid" | "otherDebts" | "moneyInOut">>,
+): SlotKey[] {
+  const said = [slots.capacity, slots.lostReason, slots.ownerTheory, slots.bottleneck, slots.repeat, slots.otherDebts, slots.moneyInOut, ...(slots.otherChallenges ?? [])].join(" \n ");
+  const out: SlotKey[] = [];
+  const staff = STAFF_TROUBLE_RE.test(said);
+  if (staff) out.push("deliveryTrouble");
+  if (paysLateOrConcentrated(slots.gettingPaid) || (staff && /\b(late wages?|wages? (are |were |was )?(paid )?late|pa(y|id|ying) (the )?(staff|wages|salar\w*) late)\b/i.test(said))) out.push("cashNow");
+  return out;
+}
+
 /** A way of selling that usually takes a fee or commission (apps, platforms, marketplaces, card payments). */
 export function sellsThroughPlatform(channels: string[] | undefined): boolean {
   return (channels ?? []).some((c) => /\b(apps?|delivery|platform|marketplace|online store|jumia|konga|glovo|chowdeck|uber|bolt|etsy|amazon|ebay|shopify|pos|card)\b/i.test(c));
 }
 
-export function depthSlotsFor(slots: Pick<CheckupSlots, "bottleneck" | "closeRate"> & Partial<Pick<CheckupSlots, "money" | "channels">>): SlotKey[] {
+export function depthSlotsFor(
+  slots: Pick<CheckupSlots, "bottleneck" | "closeRate"> &
+    Partial<Pick<CheckupSlots, "money" | "channels" | "targetMarket" | "sells" | "capacity" | "lostReason" | "ownerTheory" | "repeat" | "otherChallenges" | "gettingPaid" | "otherDebts" | "moneyInOut">>,
+): SlotKey[] {
+  // Trouble their answers revealed comes first, whatever path the checkup is on.
+  const trouble = troubleSlots(slots);
+  return [...trouble, ...baseDepthSlots(slots).filter((k) => !trouble.includes(k))];
+}
+
+function baseDepthSlots(slots: Pick<CheckupSlots, "bottleneck" | "closeRate"> & Partial<Pick<CheckupSlots, "money" | "channels" | "targetMarket" | "sells">>): SlotKey[] {
+  const b2b = servesBusinesses(slots);
   // Money trouble: what is needed to judge whether the business covers its costs, and
   // what room there is with whoever is owed — not how to win more customers.
   if (slots.money) {
@@ -437,6 +516,7 @@ export function depthSlotsFor(slots: Pick<CheckupSlots, "bottleneck" | "closeRat
     if (!slots.channels?.length) out.push("channels");
     else if (sellsThroughPlatform(slots.channels)) out.push("platformFees");
     out.push("pricesChanged", "owedFlex");
+    if (b2b) out.push("gettingPaid");
     return out;
   }
   const b = (slots.bottleneck ?? "").toLowerCase();
@@ -444,7 +524,9 @@ export function depthSlotsFor(slots: Pick<CheckupSlots, "bottleneck" | "closeRat
   const visibility = /not enough|find|visib|reach|known|more (people|customers|clients)|enquir|aware/.test(b);
   const busy = /busy|time|capacity|staff|overwhelm|too much|deliver/.test(b);
   const unsteady = /steady|consistent|season|some months|irregular|up and down|slow months|quiet months|not regular|dry/.test(b);
-  const out: SlotKey[] = [];
+  // Asked first: stale prices and slow-paying customers quietly drain any business,
+  // whatever problem the owner named.
+  const out: SlotKey[] = b2b ? ["gettingPaid", "pricesChanged"] : ["pricesChanged"];
   if (priceOrBuying || busy) out.push("pricePresentation");
   if (priceOrBuying) out.push("lostReason");
   if (priceOrBuying || visibility || unsteady) out.push("proof");
@@ -470,6 +552,8 @@ export const REQUIRED_SLOTS: SlotKey[] = [
   "monthlyEnquiries",
   "jobValue",
   "followUp",
+  // The money basics — asked of every owner (see HEALTH_SLOTS).
+  ...HEALTH_SLOTS,
 ];
 
 /**
@@ -528,6 +612,8 @@ export const ASK_CAP: Record<SlotKey, number> = {
   pricesChanged: 1,
   platformFees: 1,
   owedFlex: 1,
+  gettingPaid: 1,
+  deliveryTrouble: 1,
 };
 
 export const SLOT_LABELS: Record<SlotKey, string> = {
@@ -561,6 +647,8 @@ export const SLOT_LABELS: Record<SlotKey, string> = {
   pricesChanged: "When they last changed their prices, and whether their costs have gone up since",
   platformFees: "Whether a way they sell (an app, a platform, a card machine) takes a fee or commission, and roughly how much",
   owedFlex: "Whether whoever they owe has ever agreed to part payment or a payment plan before",
+  gettingPaid: "Whether customers pay on time or some take weeks or months, and whether one customer brings in a big part of the money",
+  deliveryTrouble: "What is behind work being missed, staff leaving or complaints — and whether wages are ever paid late — in their words",
 };
 
 /** What the engine currently understands about the business. Updated every turn. */
@@ -596,6 +684,10 @@ export interface CheckupSlots {
   pricesChanged?: string;
   platformFees?: string;
   owedFlex?: string;
+  /** Whether customers pay on time, and whether one customer is a big part of the money. */
+  gettingPaid?: string;
+  /** What is behind missed work, staff leaving or complaints (asked only when those came up). */
+  deliveryTrouble?: string;
   /** Set once the owner says they have a payment they can't cover: the checkup asks about money first. */
   money?: boolean;
   /** The slot the last question asked about — lets the next turn read a short reply in context. */
@@ -668,12 +760,44 @@ export function clampPercent(n: unknown, min: number, max: number, fallback: num
  * winning customers — not money trouble, delivering, repeat customers, or a problem outside
  * sales, where those counts would only take the owner's time.
  */
+/**
+ * How much of what a first diagnosis needs the checkup really has: the share of the
+ * key answers the owner gave, the money basics included. Never a set number — a
+ * checkup that skipped money or how customers pay must not read as complete.
+ */
+export function checkupCoverage(facts: BusinessFacts | null | undefined): { known: number; total: number; percent: number; missing: string[] } {
+  if (!facts) return { known: 0, total: 0, percent: 0, missing: [] };
+  const said = (v: string | undefined) => Boolean(v && v.trim() && !/^described during the checkup$/i.test(v.trim()));
+  const row = (re: RegExp) => facts.facts.some((f) => re.test(f.section) && f.value.trim());
+  const m = facts.money;
+  const checks: [boolean, string][] = [
+    [said(facts.whatTheySell), "What you sell"],
+    [said(facts.customers), "Who you serve"],
+    [facts.channels.length > 0, "How people find you"],
+    [said(facts.bottleneck), "Where it feels stuck"],
+    [said(facts.ownerTheory), "What you think is causing it"],
+    [said(facts.closeRate), "How many of the people who ask go on to pay"],
+    [said(facts.monthlyEnquiries), "How many people ask in a normal month"],
+    [said(facts.jobValue), "What a typical job or order brings in"],
+    [said(facts.followUp), "How quickly people hear back"],
+    [Boolean(m?.moneyIn || m?.costs.length || row(/money in and out/i)), "Money in and out in a normal month"],
+    [Boolean(m?.due.length || row(/also owed|money due/i)), "Anything the business owes"],
+  ];
+  const known = checks.filter(([ok]) => ok).length;
+  return { known, total: checks.length, percent: Math.round((100 * known) / checks.length), missing: checks.filter(([ok]) => !ok).map(([, label]) => label) };
+}
+
+/** The owner has a payment they can't cover: this week's money comes before winning customers. */
+export function inMoneyTrouble(facts: Pick<BusinessFacts, "money"> | null | undefined): boolean {
+  return Boolean(facts?.money && facts.money.trouble !== false);
+}
+
 export function improveHelps(
   facts: Pick<BusinessFacts, "money"> | null | undefined,
   diagnosis: { focusStage?: FocusStage } | null | undefined,
   challengeStage?: string | null,
 ): boolean {
-  if (!facts || facts.money || challengeStage === "outside") return false;
+  if (!facts || inMoneyTrouble(facts) || challengeStage === "outside") return false;
   const stage = diagnosis?.focusStage;
   return !stage || stage === "found" || stage === "enquire" || stage === "convert";
 }

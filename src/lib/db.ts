@@ -17,11 +17,20 @@ function datasourceUrl(): string | undefined {
   return `${url}${url.includes('?') ? '&' : '?'}connect_timeout=15`
 }
 
-export const db =
-  globalForPrisma.prisma ??
-  new PrismaClient({
+/** Queries slower than this are logged, so a slow page points at the query behind it. */
+const SLOW_QUERY_MS = Number(process.env.DB_SLOW_QUERY_MS ?? 2000)
+
+function createClient(): PrismaClient {
+  const client = new PrismaClient({
     datasourceUrl: datasourceUrl(),
-    log: process.env.NODE_ENV === 'production' ? ['error'] : ['warn', 'error'],
+    log: [{ emit: 'event', level: 'query' }, 'warn', 'error'],
   })
+  client.$on('query' as never, (e: { duration: number; query: string }) => {
+    if (e.duration >= SLOW_QUERY_MS) console.warn(`[slow query] ${e.duration}ms — ${e.query.replace(/\s+/g, ' ').slice(0, 160)}`)
+  })
+  return client
+}
+
+export const db = globalForPrisma.prisma ?? createClient()
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db

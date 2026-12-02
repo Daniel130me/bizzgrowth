@@ -82,7 +82,15 @@ export function AiGatewaySettings() {
     setTest(null);
     try {
       const res = await fetch("/api/ai-gateway", { method: "POST" });
-      const data = (await res.json()) as TestResult & { ok?: boolean };
+      const raw = (await res.json().catch(() => ({}))) as Partial<TestResult>;
+      // An error reply (no access, too many tests, a server error) has no attempt list:
+      // show what went wrong instead of breaking the page.
+      const data: TestResult = {
+        ...raw,
+        ok: Boolean(raw.ok && res.ok),
+        attempts: Array.isArray(raw.attempts) ? raw.attempts : [],
+        error: raw.error ?? (res.ok ? undefined : `The test could not run (status ${res.status}). Try again in a moment.`),
+      };
       setTest(data);
       if (data.ok) {
         toast.success(`Answered by ${data.servedBy}`, { description: `${data.model} · ${data.latencyMs}ms` });
@@ -329,7 +337,9 @@ AI_GATEWAY_ORDER=z.ai,openai,groq,openrouter,gemini,z.ai-free,cerebras,mistral,n
         <div className="max-h-96 overflow-y-auto">
           {(snapshot?.events ?? []).length === 0 ? (
             <p className="px-5 py-6 text-sm text-muted-foreground">
-              No completions have been attempted yet since the server started. Ask a question or run the live test.
+              {(snapshot?.routes ?? []).some((r) => r.requests > 0)
+                ? "Nothing since this server last started. The request totals above include earlier requests. Ask a question or run the live test to see new events here."
+                : "No completions have been attempted yet since the server started. Ask a question or run the live test."}
             </p>
           ) : (
             <ul className="divide-y">

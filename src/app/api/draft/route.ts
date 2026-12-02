@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAiSession } from "@/lib/ai-route-guard";
 import { completeText } from "@/lib/ai";
-import { extractJson, type BusinessFacts } from "@/lib/checkup";
+import { type BusinessFacts } from "@/lib/checkup";
 import { DRAFT_META, normaliseDraftKind, resolveDraftKind, type DraftKind, type DraftTweak } from "@/lib/coach";
 import { businessWords } from "@/lib/business-words";
 import { HONESTY_RULES, NUMBER_RULES } from "@/lib/ai-voice";
+import { DraftShape, parseAiJson, retryNote } from "@/lib/ai-json";
 import { collectAllowedNumbers, ungroundedNumbers } from "@/lib/grounding";
 import { parseAmount, plainify } from "@/lib/checkup-math";
 
@@ -333,14 +334,17 @@ export async function POST(request: NextRequest) {
       maxTokens: meta.long ? 2000 : 900,
       profile: "fast",
       timeoutMs: meta.long ? 35_000 : undefined,
+      trace: guard.trace,
     });
     if (raw === null) break;
-    const parsed = extractJson<{ title?: string; subject?: string | null; body?: string }>(raw);
-    const text = String(parsed?.body ?? "").replace(/\r/g, "").trim();
-    if (!parsed || text.length < 15) {
-      feedback = "YOUR PREVIOUS ANSWER WAS NOT VALID JSON. Return only the JSON object.";
+    const read = parseAiJson(raw, DraftShape);
+    if (!read.ok) {
+      console.warn(`[api/draft] answer did not fit the format (attempt ${attempt + 1}): ${read.problem}`);
+      feedback = retryNote(read.problem);
       continue;
     }
+    const parsed = read.data;
+    const text = parsed.body;
     const invented = ungroundedNumbers(`${text} ${parsed.subject ?? ""}`, allowed, { priceRange });
     if (invented.length) {
       feedback = `YOUR PREVIOUS ANSWER USED FIGURES THE OWNER NEVER GAVE (${invented.join(", ")}). Use [price] or another [placeholder] instead.`;

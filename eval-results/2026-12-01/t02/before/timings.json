@@ -1,0 +1,146 @@
+{
+  "rows": [
+    {
+      "feature": "ask",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "quality",
+      "typicalMs": 17517,
+      "slowestMs": 17517,
+      "slowestAiMs": 12196,
+      "overLimit": 0,
+      "withFailedAttempts": 1,
+      "servedBy": "OpenAI gpt-5.4-mini",
+      "tokens": 4558,
+      "usd": 0.00219475
+    },
+    {
+      "feature": "diagnosis",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "quality",
+      "typicalMs": 12674,
+      "slowestMs": 12674,
+      "slowestAiMs": 12674,
+      "overLimit": 0,
+      "withFailedAttempts": 1,
+      "servedBy": "OpenAI gpt-5.4-mini",
+      "tokens": 5948,
+      "usd": 0.00398925
+    },
+    {
+      "feature": "plain-ai-diagnosis",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "plain",
+      "typicalMs": 19136,
+      "slowestMs": 19136,
+      "slowestAiMs": 19136,
+      "overLimit": 0,
+      "withFailedAttempts": 0,
+      "servedBy": "OpenAI gpt-5.4-mini",
+      "tokens": 2360,
+      "usd": 0.004027
+    },
+    {
+      "feature": "plain-ai-ask",
+      "calls": 3,
+      "aiCalls": 3,
+      "profile": "plain",
+      "typicalMs": 4408,
+      "slowestMs": 4938,
+      "slowestAiMs": 4938,
+      "overLimit": 0,
+      "withFailedAttempts": 0,
+      "servedBy": "OpenAI gpt-5.4-mini",
+      "tokens": 8591,
+      "usd": 0.003371
+    },
+    {
+      "feature": "fallback-http500-ask",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "quality",
+      "typicalMs": 49948,
+      "slowestMs": 49948,
+      "slowestAiMs": 7986,
+      "overLimit": 1,
+      "withFailedAttempts": 0,
+      "servedBy": "node71 AI nellovia-qwen-27b",
+      "tokens": 4680,
+      "usd": 0
+    },
+    {
+      "feature": "fallback-timeout-ask",
+      "calls": 1,
+      "aiCalls": 2,
+      "profile": "quality",
+      "typicalMs": 6589,
+      "slowestMs": 6589,
+      "slowestAiMs": 2487,
+      "overLimit": 0,
+      "withFailedAttempts": 0,
+      "servedBy": "node71 AI nellovia-qwen-27b",
+      "tokens": 8784,
+      "usd": 0
+    },
+    {
+      "feature": "checkup-chat",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "fast",
+      "typicalMs": 16115,
+      "slowestMs": 16115,
+      "slowestAiMs": 11393,
+      "overLimit": 0,
+      "withFailedAttempts": 0,
+      "servedBy": "node71 AI nellovia-qwen-27b",
+      "tokens": 4388,
+      "usd": 0
+    },
+    {
+      "feature": "probe-double-fault-checkup-chat",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "fast",
+      "typicalMs": 4786,
+      "slowestMs": 4786,
+      "slowestAiMs": 2013,
+      "overLimit": 0,
+      "withFailedAttempts": 0,
+      "servedBy": "node71 AI nellovia-qwen-27b",
+      "tokens": 4338,
+      "usd": 0
+    },
+    {
+      "feature": "probe-all-down-checkup-chat",
+      "calls": 1,
+      "aiCalls": 1,
+      "profile": "fast",
+      "typicalMs": 1800,
+      "slowestMs": 1800,
+      "slowestAiMs": 1364,
+      "overLimit": 0,
+      "withFailedAttempts": 0,
+      "servedBy": "node71 AI nellovia-qwen-27b",
+      "tokens": 4364,
+      "usd": 0
+    }
+  ],
+  "total": {
+    "tokens": 48011,
+    "usd": 0.013582
+  },
+  "prices": {
+    "gpt-5.4-mini": {
+      "input": 0.25,
+      "output": 2,
+      "note": "assumed from OpenAI's gpt-5-mini list price; confirm on the OpenAI pricing page"
+    },
+    "glm-5.3": {
+      "input": 0.07,
+      "output": 1.4,
+      "note": "OpenRouter list price quoted in the test plan; z.ai's own price may differ"
+    }
+  }
+}

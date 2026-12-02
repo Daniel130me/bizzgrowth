@@ -68,6 +68,9 @@ function ProvenanceFactScreen({ params }: { params: Record<string, string> }) {
   const business = getBusiness(businessId, userWorkspace);
 
   const allFacts = provenanceFor(businessId);
+  // A real workspace's facts so far are the owner's own checkup answers, each with where it came from.
+  const checkupFacts = useBizz((s) => s.checkup.facts);
+  const ownFacts = businessId === "user-workspace" ? (checkupFacts?.facts ?? []).filter((f) => f.section !== "Business") : [];
   const fact = params.id && params.id !== "all" ? provenanceById(params.id) : undefined;
 
   // Unknown id (or "all") → list every fact for this workspace with an info banner.
@@ -89,7 +92,27 @@ function ProvenanceFactScreen({ params }: { params: Record<string, string> }) {
           </InfoBanner>
         ) : null}
         <div className="mt-5 space-y-2.5">
-          {allFacts.length === 0 ? (
+          {allFacts.length === 0 && ownFacts.length > 0 ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Everything below came from you — in your checkup or when you corrected it. Nothing is measured yet: connected
+                sources and entered totals will appear here too.
+              </p>
+              {ownFacts.map((f, i) => (
+                <div key={`${f.section}-${i}`} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border p-3.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-snug">{f.section}</p>
+                    <p className="mt-0.5 text-sm text-slate-700">{f.value}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{f.source}</p>
+                  </div>
+                  <ProvenanceBadge provenance={f.provenance} />
+                </div>
+              ))}
+              <Button size="sm" variant="outline" onClick={() => navigate("business-understanding")}>
+                Correct something
+              </Button>
+            </>
+          ) : allFacts.length === 0 ? (
             <EmptyState
               icon={<Database className="size-5" />}
               title="No facts recorded yet"

@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
+  Calculator,
   CalendarDays,
   CircleDashed,
   CornerDownRight,
@@ -68,6 +69,8 @@ interface AnswerContent {
   verified?: boolean;
   /** A new problem the question described — offered as a challenge, one tap to add. */
   newChallenge?: NoticedChallenge | null;
+  /** How the figures were worked out, by Nellovia's calculators from the owner's own numbers. */
+  workings?: string[];
 }
 
 /** Questions worth asking, written from this owner's own checkup and diagnosis. */
@@ -673,6 +676,22 @@ function AnswerCard({
           <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-600">What I think is going on</p>
             <p className="mt-1 text-sm leading-relaxed text-brand-900">{answer.interpretation}</p>
+          </div>
+        ) : null}
+        {/* The sums behind the figures, from their own numbers — so a wrong input is easy to spot and correct. */}
+        {answer.workings && answer.workings.length > 0 ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+              <Calculator className="size-3.5" aria-hidden /> How I worked this out
+            </p>
+            <ul className="mt-1.5 space-y-1">
+              {answer.workings.map((w, i) => (
+                <li key={i} className="text-sm leading-relaxed text-emerald-950">
+                  · {w}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-emerald-800/80">From the figures you gave me. If one is wrong, tell me the right one and I&apos;ll work it out again.</p>
           </div>
         ) : null}
         {/* Asked for the words: they're right here, ready to copy — the button still offers a longer version. */}

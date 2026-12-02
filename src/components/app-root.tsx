@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, AdminShell, OnboardingLayout, PublicLayout, BareLayout } from "@/components/shell/shell";
 import { SpecialistShell } from "@/components/specialist-shell";
+import { ScreenErrorBoundary } from "@/components/shared/screen-error-boundary";
 import { syncSession } from "@/lib/auth/client";
 import { noteRouteForDiagnosis, sameDiagnosisPage } from "@/lib/diagnosis-route";
 import { navigate, useHashRoute } from "@/lib/router";
@@ -187,7 +188,12 @@ export default function AppRoot() {
     return <AdminAccessDenied />;
   }
 
-  const content = <LazyRouteView group={screen.group} pattern={screen.route} params={params} />;
+  // A crash on one screen stays on that screen (and is cleared by going anywhere else).
+  const content = (
+    <ScreenErrorBoundary key={route} route={route}>
+      <LazyRouteView group={screen.group} pattern={screen.route} params={params} />
+    </ScreenErrorBoundary>
+  );
   if (layout === "bare") return <BareLayout>{content}</BareLayout>;
   if (layout === "admin") return <AdminShell route={route}>{content}</AdminShell>;
   if (layout === "onboarding") return <OnboardingLayout route={route}>{content}</OnboardingLayout>;

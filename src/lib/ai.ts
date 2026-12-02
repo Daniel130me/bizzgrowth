@@ -11,6 +11,7 @@
 // paths (used to verify degraded-mode UX).
 
 import { gatewayChatComplete, type GatewayProfile, type GatewayResult } from "./ai-gateway";
+import type { AiTrace } from "./ai-tracing";
 
 /**
  * Run one text completion through the AI gateway with automatic provider
@@ -24,7 +25,7 @@ import { gatewayChatComplete, type GatewayProfile, type GatewayResult } from "./
 export async function completeText(
   system: string,
   user: string,
-  opts?: { maxTokens?: number; profile?: GatewayProfile; timeoutMs?: number },
+  opts?: { maxTokens?: number; profile?: GatewayProfile; timeoutMs?: number; trace?: AiTrace },
 ): Promise<string | null> {
   const result = await completeTextDetailed(system, user, opts);
   return result.text;
@@ -37,7 +38,7 @@ export async function completeText(
 export async function completeTextDetailed(
   system: string,
   user: string,
-  opts?: { maxTokens?: number; profile?: GatewayProfile; timeoutMs?: number },
+  opts?: { maxTokens?: number; profile?: GatewayProfile; timeoutMs?: number; trace?: AiTrace },
 ): Promise<GatewayResult> {
   return gatewayChatComplete(system, user, opts);
 }

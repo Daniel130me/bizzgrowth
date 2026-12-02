@@ -145,6 +145,8 @@ const LEARN_LABELS: Partial<Record<SlotKey, string>> = {
   pricesChanged: "When prices last changed",
   platformFees: "Fees apps or platforms take",
   owedFlex: "Payment plans before",
+  gettingPaid: "How customers pay you",
+  deliveryTrouble: "What's behind missed work",
 };
 
 /** Hard cap on owner replies — matches the server; depth beats speed. */
@@ -176,6 +178,8 @@ const CHIP_SLOT: Record<string, SlotKey> = {
   "prices last changed": "pricesChanged",
   "fees taken": "platformFees",
   "payment plans before": "owedFlex",
+  "getting paid": "gettingPaid",
+  "behind the missed work": "deliveryTrouble",
 };
 
 /** The model's short summaries of each answer, rebuilt from the chips on its replies. */

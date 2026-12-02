@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import { useBizz } from "@/lib/store";
 import { BRIEF_ARCHIVE } from "@/lib/data/operations";
 import { ownerMonthsFromEntries } from "@/lib/data/user-business";
-import { buildBusinessContext } from "@/lib/ai-context";
+import { buildBusinessContext, coachingContext } from "@/lib/ai-context";
+import { challengesContext } from "@/lib/challenges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/layout";
@@ -31,6 +32,8 @@ export function ReportsArchive({ params: _params }: ScreenProps) {
   const facts = useBizz((s) => s.checkup.facts);
   const diagnosis = useBizz((s) => s.checkup.diagnosis);
   const transcript = useBizz((s) => s.checkup.transcript);
+  const coach = useBizz((s) => s.coach);
+  const challenges = useBizz((s) => s.challenges);
   const manualEntries = useBizz((s) => s.manualEntries);
   const aiBrief = useBizz((s) => s.aiBrief);
   const setAiBrief = useBizz((s) => s.setAiBrief);
@@ -57,6 +60,9 @@ export function ReportsArchive({ params: _params }: ScreenProps) {
             facts,
             diagnosis,
             months: ownerMonthsFromEntries(manualEntries).slice(-3).map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers })),
+            // What they are trying, what check-ins showed and what they said there, and their challenges.
+            coaching: coachingContext(coach, "user-workspace"),
+            challenges: challengesContext(challenges.filter((c) => c.workspaceId === "user-workspace")),
             transcript,
           }),
           months: ownerMonthsFromEntries(manualEntries).slice(-3).map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers })),

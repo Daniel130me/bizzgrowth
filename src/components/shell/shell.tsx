@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   ListChecks,
+  Calculator,
   LogOut,
   MessageSquareText,
   Plus,
@@ -406,6 +407,7 @@ const ADMIN_NAV = [
   { id: "admin/ai-audit", label: "AI audit", icon: Sparkles },
   { id: "admin/ai-gateway", label: "AI gateway", icon: Zap },
   { id: "admin/ai-providers", label: "AI providers", icon: KeyRound },
+  { id: "admin/calculators", label: "Calculators", icon: Calculator },
   { id: "admin/waitlist", label: "Waiting list", icon: ListChecks },
   { id: "admin/support", label: "Support inbox", icon: LifeBuoy },
 ];

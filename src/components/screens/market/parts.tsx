@@ -59,12 +59,30 @@ export function RatingInline({ rating, reviews, className }: { rating: number; r
   );
 }
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * "From Monday 20 Oct" written months ago is not news: a start date that has already
+ * passed is shown as "Ask about availability", never as a date in the past.
+ */
+export function availabilityText(available: string, today = new Date()): string {
+  const m = available.toLowerCase().match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?:\s+(\d{4}))?/);
+  if (!m) return available;
+  const month = MONTHS.indexOf(m[2]);
+  let date = new Date(m[3] ? Number(m[3]) : today.getFullYear(), month, Number(m[1]));
+  // No year written: a date more than two months ahead most likely meant last year.
+  if (!m[3] && date.getTime() - today.getTime() > 61 * 86400000) date = new Date(today.getFullYear() - 1, month, Number(m[1]));
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return date < startOfToday ? "Ask about availability" : available;
+}
+
 export function AvailableDot({ available }: { available: string }) {
-  const now = available.toLowerCase().includes("now");
+  const text = availabilityText(available);
+  const now = text.toLowerCase().includes("now");
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
       <span className={cn("size-1.5 rounded-full", now ? "bg-emerald-500" : "bg-amber-400")} aria-hidden />
-      {available}
+      {text}
     </span>
   );
 }

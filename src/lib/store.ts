@@ -27,10 +27,12 @@ import {
   countValue,
   formatCount,
   friendlyDate,
+  keepThread,
   nextCheckIn,
   numbersVerdict,
   scheduleCheckIns,
   type CheckInAnswer,
+  type CheckInMessage,
   type CheckInRecord,
   type CheckInResult,
   type CheckInVerdict,
@@ -203,7 +205,7 @@ interface BizzState {
   stopCoachStep: (id: string) => void;
   /** Note that the owner copied or opened a draft — the next check-in asks how it went. */
   logDraftUse: (label: string, what: DraftUse["what"]) => void;
-  completeCheckIn: (input: { stepId: string; checkInId: string; answers: CheckInAnswer[]; result: CheckInResult }) => void;
+  completeCheckIn: (input: { stepId: string; checkInId: string; answers: CheckInAnswer[]; result: CheckInResult; thread?: CheckInMessage[] }) => void;
   setCoachPrefs: (prefs: CoachPrefs) => void;
   /** Keep a step going for more days (outcome "Run longer"). */
   extendCoachStep: (id: string, days: number) => void;
@@ -351,7 +353,8 @@ function setOwnerNumbers(
   key: string,
 ) {
   const cur = currencySymbol(s.userWorkspace?.currency);
-  let diagnosis = s.checkup.diagnosis;
+  // The read was written from the old figures: say so, and offer to write it again.
+  let diagnosis = s.checkup.diagnosis ? { ...s.checkup.diagnosis, numbersChangedAt: new Date().toISOString() } : null;
   if (diagnosis && facts.money !== before.money) {
     const lines = facts.money ? moneyLinesForPrompt(facts.money, cur) : [];
     diagnosis = { ...diagnosis, money: lines.length ? lines : undefined };
@@ -827,7 +830,7 @@ export const useBizz = create<BizzState>((set, get) => ({
     });
     persistCoach(get());
   },
-  completeCheckIn: ({ stepId, checkInId, answers, result }) => {
+  completeCheckIn: ({ stepId, checkInId, answers, result, thread }) => {
     const s = get();
     const st = s.coach.steps.find((x) => x.id === stepId);
     if (!st) return;
@@ -844,7 +847,7 @@ export const useBizz = create<BizzState>((set, get) => ({
         ...x,
         status: isEnd ? ("done" as const) : x.status,
         checkIns: x.checkIns.map((c) =>
-          c.id === checkInId ? { ...c, doneAt: now, answers, summary: result.learned, verdict: result.verdict, after: result.after } : c,
+          c.id === checkInId ? { ...c, doneAt: now, answers, summary: result.learned, verdict: result.verdict, after: result.after, thread: keepThread(thread) } : c,
         ),
         result: isEnd ? { verdict: result.verdict, summary: result.learned, after: result.after, at: now } : x.result,
       };
@@ -947,7 +950,7 @@ export const useBizz = create<BizzState>((set, get) => ({
       // What they owe and have changed: the money card is worked out again from the new figures.
       if (diagnosis && money && money !== before.money) {
         const lines = moneyLinesForPrompt(money, currencySymbol(s.userWorkspace?.currency));
-        diagnosis = { ...diagnosis, ...(lines.length ? { money: lines } : {}) };
+        diagnosis = { ...diagnosis, ...(lines.length ? { money: lines } : {}), numbersChangedAt: now };
       }
       checkup = { ...checkup, facts, diagnosis, numberLog: logChanges(checkup.numberLog, before, facts, "check-in", now) };
     }

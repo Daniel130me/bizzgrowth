@@ -505,6 +505,7 @@ function buildStory(c: Challenge, steps: CoachStep[], headline?: string): StoryI
             {changes && !/^(nothing|no|none|nope)\b/i.test(changes.trim()) && !/nothing (else )?changed/i.test(changes) ? (
               <p className="text-xs text-amber-800">Also changed: {changes}</p>
             ) : null}
+            {ci.thread?.length ? <CheckInConversation thread={ci.thread} /> : null}
           </div>
         ),
       });
@@ -517,4 +518,21 @@ function buildStory(c: Challenge, steps: CoachStep[], headline?: string): StoryI
   if (c.status === "working" && !steps.length)
     items.push({ at: c.focusedAt ?? c.reportedAt, dateLabel: "Now", icon: ArrowRight, tone: "slate", title: "Working on it now", body: <p>The first step is above.</p> });
   return items.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** A check-in's whole conversation, folded away until the owner wants to read it again. */
+function CheckInConversation({ thread }: { thread: { role: "ai" | "user"; text: string }[] }) {
+  return (
+    <details className="group mt-1 text-sm">
+      <summary className="cursor-pointer select-none text-xs font-medium text-brand-700 hover:text-brand-800">Read the conversation</summary>
+      <div className="mt-2 space-y-2 rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+        {thread.map((m, i) => (
+          <p key={i} className={m.role === "user" ? "ml-6 rounded-xl bg-brand-600 px-3 py-2 text-white" : "mr-6 rounded-xl bg-white px-3 py-2 text-slate-700"}>
+            <span className="sr-only">{m.role === "user" ? "You: " : "Nellovia: "}</span>
+            {m.text}
+          </p>
+        ))}
+      </div>
+    </details>
+  );
 }

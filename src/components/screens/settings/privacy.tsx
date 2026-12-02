@@ -15,7 +15,8 @@ export function PrivacySettings() {
   const businessId = useBizz((s) => s.businessId);
   const connections = useConnectionsFor(businessId);
 
-  const [improve, setImprove] = useState(true);
+  // Off until the owner turns it on: sharing data is opt-in, never assumed.
+  const [improve, setImprove] = useState(false);
   const [productEmails, setProductEmails] = useState(false);
 
   const connected = INTEGRATIONS.filter((i) => connections[i.id] === "connected");

@@ -34,9 +34,10 @@ import { STATUS_META, templateOutsideStep, type Challenge, type ChallengePlan } 
 import { challengePayload } from "@/lib/challenge-client";
 import { friendlyDate, templateNextStep } from "@/lib/coach";
 import { restoreFinishedCheckup } from "@/lib/checkup-restore";
-import { DIAGNOSIS_VERSION, improveHelps, type BusinessFacts, type DiagnosisContent, type FocusStage, type ImprovedDiagnosis } from "@/lib/checkup";
+import { DIAGNOSIS_VERSION, improveHelps, inMoneyTrouble, type BusinessFacts, type DiagnosisContent, type FocusStage, type ImprovedDiagnosis } from "@/lib/checkup";
 import { computeStake, currencySymbol, shorten } from "@/lib/checkup-math";
 import { attachDiagnosisToChat } from "@/lib/chat-log";
+import { checkinWords } from "@/lib/ai-context";
 import { loadHelpOpened, loadPlanProgress, planIdFor, saveHelpOpened, savePlanProgress } from "@/lib/plan-progress";
 import { replaceRoute } from "@/lib/router";
 import { DIAGNOSIS_TABS, asDiagnosisTab, diagnosisRoute, rememberDiagnosisRoute, type DiagnosisBase, type DiagnosisTab } from "@/lib/diagnosis-route";
@@ -104,6 +105,8 @@ export function DiagnosisView({ mode, tabParam, challengeParam }: { mode: Mode; 
   const activeStep = useActiveCoachStep();
   // What check-ins taught, and the steps already tried — so a rewrite builds on them.
   const learnings = useMemo(() => coach.learnings.map((l) => l.text), [coach.learnings]);
+  // What they said in check-ins, in their own words — news there is newer than the checkup.
+  const saidInCheckIns = useMemo(() => checkinWords(coach, OWN), [coach]);
   const tried = useMemo(() => coach.steps.filter((x) => x.workspaceId === OWN).map((x) => x.step.title), [coach.steps]);
 
   const demo = mode === "page" && businessId !== OWN;
@@ -144,6 +147,7 @@ export function DiagnosisView({ mode, tabParam, challengeParam }: { mode: Mode; 
             facts,
             transcript: [...(focus?.transcript ?? []), ...transcript],
             learnings,
+            checkinWords: saidInCheckIns,
             tried,
             challenge: focus ? challengePayload(focus) : null,
             others: openOthers.map(challengePayload),
@@ -165,7 +169,7 @@ export function DiagnosisView({ mode, tabParam, challengeParam }: { mode: Mode; 
         setGenerating(false);
       }
     })();
-  }, [facts, transcript, userWorkspace, setCheckupDiagnosis, applyChallengePlan, learnings, tried, focus, openOthers, chooseFocus]);
+  }, [facts, transcript, userWorkspace, setCheckupDiagnosis, applyChallengePlan, learnings, saidInCheckIns, tried, focus, openOthers, chooseFocus]);
 
   // Write it once when none exists — or when a stored one predates the current
   // format, so older checkups get the full diagnosis too. Never for a sample
@@ -615,6 +619,18 @@ export function DiagnosisView({ mode, tabParam, challengeParam }: { mode: Mode; 
 
             {outside && viewed ? <OutsideNote title={viewed.title} /> : <JourneyFocus stage={stage} />}
 
+            {/* Their figures changed after this was written: the words may no longer fit. */}
+            {isFocusView && diagnosis.numbersChangedAt && !improved ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+                <p className="min-w-0 flex-1">
+                  Some of your numbers changed after I wrote this. The worked-out figures are up to date, but my read may no longer fit.
+                </p>
+                <Button size="sm" variant="outline" className="bg-white" onClick={generate} disabled={generating}>
+                  {generating ? "Rewriting…" : "Rewrite it with my new numbers"}
+                </Button>
+              </div>
+            ) : null}
+
             {/* Money trouble: the gap and money in vs out, worked out from their own figures. */}
             {diagnosis.money?.length ? <MoneyCard lines={diagnosis.money} onCorrect={isFocusView ? () => navigate("performance") : undefined} /> : null}
 
@@ -628,7 +644,7 @@ export function DiagnosisView({ mode, tabParam, challengeParam }: { mode: Mode; 
 
             {/* The answers that would sharpen it — each with what not knowing it costs. (Not for money
                 trouble: questions about winning customers would only distract from this week's money.) */}
-            {isFocusView && !improved && !facts?.money ? (
+            {isFocusView && !improved && !inMoneyTrouble(facts) ? (
               <MissingAnswers facts={facts} diagnosis={viewedBase} currency={userWorkspace?.currency} exclude={["monthlyEnquiries"]} onUpdate={generate} updating={generating} />
             ) : null}
 

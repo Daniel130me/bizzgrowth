@@ -5,6 +5,7 @@ import {
   extractJson,
   clampPercent,
   DIAGNOSIS_VERSION,
+  inMoneyTrouble,
   type BusinessFacts,
   type DiagnosisContent,
   type DiagnosisDelta,
@@ -14,7 +15,7 @@ import {
   type TrendDirection,
 } from "@/lib/checkup";
 import { computeStake, currencySymbol, isBroadMarket, parseAmount, parseCloseRate, plainify, ratioText, stakeLinesForPrompt } from "@/lib/checkup-math";
-import { daysBeforeDeadline, moneyFindingsBlock, moneyLinesForPrompt, withHarassmentSafety } from "@/lib/checkup-money";
+import { daysBeforeDeadline, moneyFindingsBlock, moneyLinesForPrompt, unpaidDue, withHarassmentSafety } from "@/lib/checkup-money";
 import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers, type AllowedNumbers } from "@/lib/grounding";
 import { NEXT_STEP_RULES, NEXT_STEP_SCHEMA, cleanNextStep, templateNextStep, type NextStep } from "@/lib/coach";
 import { HARD_TIMES_RULES, HONESTY_RULES, I_VOICE } from "@/lib/ai-voice";
@@ -60,6 +61,13 @@ WHAT MAKES IT WORTH PAYING FOR
    - Few customers come back → every month starts from zero; giving people a reason and a reminder to return is the cheapest growth there is.
 1b. THE OWNER'S OWN VIEW — if they told you what they think is causing it, take it seriously and address it by name: confirm it when their other answers support it and build on it (an answer that merely doesn't contradict it is not support — if nothing tests it yet, say what would), or — gently and with a reason from their own answers — show what else is likely going on ("You mentioned others charge less. That may be part of it, but people who never saw your past work have no way to compare the quality, so…"). Never ignore it.
 1c. ANSWER THE PROBLEM THEY NAMED — the headline must speak to what they said feels hardest (whereGrowthFeelsStuck), using their own view when their answers support it. Only lead with a different problem if their answers clearly show it matters more — and then say in the story why that is the better place to start.
+1d. THE BUSINESS BEFORE GROWTH — before recommending anything that brings in more customers (ads, promotion, more enquiries), check their answers for these, which come first when present:
+   - Customers who pay weeks or months late, or one customer who brings in a big part of the money → cash can run out even when the work is profitable on paper; getting paid faster and protecting that customer comes before spending on growth.
+   - Staff leaving, missed or late work, complaints, or clients lost over service → new customers would meet the same problems; fixing delivery comes first.
+   - Tax, wages, a loan or a supplier owed or overdue → it goes on the plan now, with the first conversation to have.
+   - Prices unchanged while their costs went up → a price review comes before chasing more of the same work.
+   - Money in that barely covers or does not cover the running costs (see COMPUTED) → more of the same work may not help.
+   When one of these is present, the headline and nextInvestigation lead with it, and the story says kindly why it comes before what they asked for (rule 1c's exception). Never recommend preparing for or spending on ads or promotion while one of these is unaddressed. Use only what they told you — never assume a problem they did not describe.
 2. A FAIR READ OF THEIR NUMBERS — winning about half of the people who ask is strong; 3-4 out of 10 is a decent base for work that needs a quote or a price; 1 out of 10 or fewer is weak. If their rate is decent, SAY SO, and find the real lever (who is asking, how and when the price is given, follow-up, how many people ask).
 3. STAKES — if COMPUTED figures are listed, you may quote them exactly as written, each figure at most once in the whole diagnosis. Never write any other number, percentage or amount about their business, and never do your own maths.
 4. HELP THEY CAN USE TODAY — ready-to-use words in the owner's own voice: short, plain, friendly, ready to paste into WhatsApp, with [name] where a name goes. In the offer you may suggest prices inside their own typical job range; use a placeholder like [time] for anything else you do not know.
@@ -611,6 +619,8 @@ export async function POST(request: NextRequest) {
       transcript?: { role?: string; text?: string }[];
       /** What earlier check-ins taught us (oldest first). */
       learnings?: string[];
+      /** What they said in check-ins, in their own words. */
+      checkinWords?: string[];
       /** Titles of steps already tried — never suggested again. */
       tried?: string[];
       /** The challenge to diagnose (default: the checkup's "where it feels stuck"). */
@@ -672,6 +682,9 @@ export async function POST(request: NextRequest) {
       ? body.learnings.filter((l): l is string => typeof l === "string" && l.trim().length > 0).map((l) => l.slice(0, 240)).slice(-8)
       : [];
     const tried = Array.isArray(body.tried) ? body.tried.filter((t): t is string => typeof t === "string").slice(0, 12) : [];
+    const saidInCheckIns = Array.isArray(body.checkinWords)
+      ? body.checkinWords.filter((l): l is string => typeof l === "string" && l.trim().length > 0).map((l) => l.slice(0, 500)).slice(-10)
+      : [];
     // Nothing to work out in money for things the app can't measure (or for capacity)…
     // …except their money picture, when they have one: what's due against what they have,
     // and money in against running costs — worked out in code from their own figures.
@@ -695,9 +708,10 @@ export async function POST(request: NextRequest) {
       doNewPeopleSeePastWorkBeforeThePrice: facts.proof ?? null,
       couldTheyTakeOnMoreWork: facts.capacity ?? null,
       doPastCustomersComeBack: facts.repeat ?? null,
+      ...(facts.deliveryTrouble ? { whatIsBehindMissedWorkOrStaffLeaving: facts.deliveryTrouble } : {}),
       statedTrends: facts.trends,
       recentChanges: facts.recentChanges,
-      ...(facts.money ? { theirMoneySituation: facts.money } : {}),
+      ...(facts.money ? { [inMoneyTrouble(facts) ? "theirMoneySituation" : "theirMoneyBasics"]: facts.money } : {}),
     };
     const session = await getSession().catch(() => null);
     const connected = session?.workspaceName === name
@@ -720,15 +734,22 @@ export async function POST(request: NextRequest) {
         ? `COMPUTED FROM THEIR OWN ESTIMATES (you may quote these exactly; do not change them or add other numbers):\n${computed.map((c) => `- ${c}`).join("\n")}`
         : "COMPUTED: none — nothing was worked out for this. Do no maths of your own; you may still quote the owner's own figures exactly as they said them.",
       // Their figures challenge their own explanation: rule 1c's exception applies — say it.
-      moneyFindingsBlock(facts.money, cur) ? `\n${moneyFindingsBlock(facts.money, cur)}\nThis is a case where their answers clearly show a bigger problem than the one they named (rule 1c): the insight leads with it, and the headline names both the payment due and this. If it says a figure they stated doesn't add up, say so kindly in "meaning" and ask which months it came from.` : "",
+      moneyFindingsBlock(facts.money, cur)
+        ? `\n${moneyFindingsBlock(facts.money, cur)}\nThis is a case where their answers clearly show a bigger problem than the one they named (rule 1c): the insight leads with it, and the headline names ${unpaidDue(facts.money) ? "both the payment due and this" : "this"}. If it says a figure they stated doesn't add up, say so kindly in "meaning" and ask which months it came from.`
+        : "",
       // Money trouble: every tool earns its place against the payments due.
-      facts.money?.due?.length
+      inMoneyTrouble(facts) && facts.money?.due?.length
         ? `\nMONEY TROUBLE — TOOLS: each tool helps with a payment that is due: the words for one person they owe (one tool per person they must talk to this week, not only the biggest), or a way to bring cash in before the due date. No menus, packages or marketing tools. "working" names something that helps with the money (someone who has been flexible before, a part they can pay now), not how customers find them.`
         : "",
       connected ? `\n${connected}` : "",
-      ownerText ? `\nTHE OWNER'S OWN WORDS IN THE CHECKUP (for tone and specifics):\n${ownerText}` : "",
+      ownerText
+        ? `\nTHE OWNER'S OWN WORDS IN THE CHECKUP (for tone and specifics — where they differ from the FACTS above, the FACTS win: they include the owner's later corrections):\n${ownerText}`
+        : "",
       learnings.length ? `\nCHECK-IN RESULTS SO FAR (oldest first — what they tried and what happened):\n${learnings.map((l) => `- ${l}`).join("\n")}` : "",
       tried.length ? `\nSTEPS ALREADY TRIED (do not suggest these again): ${tried.join("; ")}` : "",
+      saidInCheckIns.length
+        ? `\nWHAT THEY TOLD YOU IN CHECK-INS (their own words, oldest first — newer than the checkup; where it differs, this wins):\n${saidInCheckIns.map((l) => `- ${l}`).join("\n")}`
+        : "",
       target ? `\nTHE CHALLENGE TO DIAGNOSE (in the owner's words): "${target.title}"` : "",
       target && detailLines(target.details).length ? `WHAT THEY TOLD US ABOUT THIS CHALLENGE:\n${detailLines(target.details).join("\n")}` : "",
       plan && otherOpen.length ? `WHY THIS ONE COMES FIRST (decided from their own answers — the diagnosis must agree with it): ${plan.whyFirst}` : "",
@@ -749,7 +770,7 @@ export async function POST(request: NextRequest) {
       const raw = await completeText(
         SYSTEM,
         attempt === 0 ? prompt : `${prompt}\n\nYOUR PREVIOUS ANSWER WAS REJECTED: ${reason}. Fix that and return the full JSON again.`,
-        { maxTokens: 3500, profile: "quality" },
+        { maxTokens: 3500, profile: "quality", trace: guard.trace },
       );
       if (!raw) break; // every provider failed — no point retrying
       parsed = extractJson<ModelDiagnosis>(raw);

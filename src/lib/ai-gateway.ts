@@ -52,6 +52,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import path from "node:path";
 import ZAI from "z-ai-web-dev-sdk";
 import { chatCompletionsUrl, providerRequestOptions, type GatewayReasoningEffort } from "@/lib/ai-gateway-request";
+import { traceAiCall, type AiTrace } from "@/lib/ai-tracing";
 import {
   refreshRuntimeAiProviderConfig,
   runtimeAiProviderConfig,
@@ -769,10 +770,25 @@ function usageOf(usage: CompletionUsage | undefined): GatewayUsage | undefined {
 export async function gatewayChatComplete(
   system: string,
   user: string,
-  opts?: { maxTokens?: number; profile?: GatewayProfile; timeoutMs?: number },
+  opts?: { maxTokens?: number; profile?: GatewayProfile; timeoutMs?: number; trace?: AiTrace },
 ): Promise<GatewayResult> {
   const started = Date.now();
   const result = await runChatCompletion(system, user, opts);
+  // Recorded for review (Langfuse) when switched on — in the background, never delaying the owner.
+  traceAiCall({
+    trace: opts?.trace,
+    system,
+    user,
+    text: result.text,
+    servedBy: result.servedBy,
+    model: result.model,
+    profile: opts?.profile ?? "default",
+    maxTokens: opts?.maxTokens ?? 2000,
+    startedAt: new Date(started),
+    endedAt: new Date(),
+    usage: result.usage,
+    attempts: result.attempts,
+  });
   if (process.env.AI_GATEWAY_TRACE_FILE) {
     const profile = opts?.profile ?? "default";
     traceCompletion({

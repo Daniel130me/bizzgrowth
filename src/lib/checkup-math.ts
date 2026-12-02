@@ -172,7 +172,7 @@ export function parseAmount(raw?: string | null): Range | null {
     raw
       .toLowerCase()
       .replace(/[,₦$£€]/g, "")
-      .replace(/\b(ngn|naira|usd|dollars?|pounds?|euros?|kes|ghs|cedis?|rand|zar)\b/g, " "),
+      .replace(/\b(ngn|naira|usd|dollars?|pounds?|euros?|kes|kshs?|shillings?|ghs|cedis?|rand|zar)\b/g, " "),
   );
   const nums = numbersIn(t);
   if (nums.length === 0) return null;
@@ -278,6 +278,14 @@ export function isBroadMarket(text?: string | null): boolean {
  * new person who asks; for "convert" (and by default) it is winning one more
  * of the people who already ask; for "return" it is one more job from a past client.
  */
+/** "a month" or "a year" when a typical job is paid on a schedule (a contract, a retainer), else null. */
+export function recurringPeriod(jobValue: string | null | undefined): "a month" | "a year" | null {
+  const t = (jobValue ?? "").toLowerCase();
+  if (/\b(a|per|each|every)\s+month\b|\bmonthly\b|\/\s?(mo|month)\b|\bp\.?m\b/.test(t)) return "a month";
+  if (/\b(a|per|each|every)\s+year\b|\byearly\b|\bannual(ly)?\b|\/\s?(yr|year)\b|\bp\.?a\b/.test(t)) return "a year";
+  return null;
+}
+
 export function computeStake(
   facts: Partial<Pick<BusinessFacts, "closeRate" | "jobValue" | "monthlyEnquiries" | "channels">>,
   cur: string,
@@ -287,16 +295,33 @@ export function computeStake(
   const v = parseAmount(facts.jobValue);
   const n = parseCount(facts.monthlyEnquiries);
   const from = channelPhrase(facts.channels);
+  // A contract paid every month or year ("90,000 – 590,000 a month") is not a one-off job:
+  // it is said with its period, and as sales — what is left after costs is not known here.
+  const every = recurringPeriod(facts.jobValue);
 
   if ((stage === "found" || stage === "enquire") && r && r.won > 0 && v) {
     const share = r.won / r.of;
     const per = { low: v.low * share, high: v.high * share };
+    const five = { low: per.low * 5, high: per.high * 5 };
+    if (every) {
+      return {
+        figure: formatMoneyRange(per, cur),
+        label: `in sales ${every} is what every new person who asks brings, on average`,
+        detail: `5 more people asking ≈ ${formatMoneyRange(five, cur)} more in sales ${every}, before your costs.`,
+        working: [
+          `You said about ${ratioText(r)} people who ask go on to pay you.`,
+          `One client usually pays about ${formatMoneyRange(v, cur)} ${every}.`,
+          `So, on average, every new person who asks brings about ${formatMoneyRange(per, cur)} ${every} in sales, before your costs.`,
+          `Just 5 more people asking would add about ${formatMoneyRange(five, cur)} ${every} in sales once they are paying.`,
+        ],
+        isMoney: true,
+      };
+    }
     const working = [
       `You said about ${ratioText(r)} people who ask go on to pay you.`,
       `One customer usually pays about ${formatMoneyRange(v, cur)}.`,
       `So, on average, every new person who asks is worth about ${formatMoneyRange(per, cur)} to you.`,
     ];
-    const five = { low: per.low * 5, high: per.high * 5 };
     working.push(`Just 5 more people asking each month would mean about ${formatMoneyRange(five, cur)} more a month.`);
     return {
       figure: formatMoneyRange(per, cur),
@@ -308,6 +333,15 @@ export function computeStake(
   }
 
   if (stage === "return" && v) {
+    if (every) {
+      return {
+        figure: formatMoneyRange(v, cur),
+        label: `in sales ${every} is what keeping one client brings`,
+        detail: "Clients you already have trust you — keeping them costs far less than winning new ones.",
+        working: [`One client usually pays about ${formatMoneyRange(v, cur)} ${every}.`, `Each client you keep goes on bringing about that much ${every} in sales, before your costs.`],
+        isMoney: true,
+      };
+    }
     return {
       figure: formatMoneyRange(v, cur),
       label: "is what each extra purchase from a past customer is worth",
@@ -335,7 +369,10 @@ export function computeStake(
     let label = `more paying customers ${from}`;
     let detail: string | undefined;
     let isMoney = false;
-    if (n) {
+    if (every && v) {
+      detail = `Each extra client pays about ${formatMoneyRange(v, cur)} ${every} — that is sales, before your costs.`;
+      working.push(detail);
+    } else if (n) {
       const extra = countRange(n.low / r10.of, n.high / r10.of);
       const who = extra.text === "about 1" ? "paying customer" : "paying customers";
       working.push(`About ${countText(n)} people ask in a normal month, so that is ${extra.text} more ${who} ${extra.period}.`);
@@ -475,7 +512,16 @@ export function shorten(text: string, cap: number): string {
  */
 export function amountInFull(text: string, cur: string): string {
   const t = wordsToDigits(text);
-  const re = /(?:([₦$£€₵¥₹])\s?|\b([Nn])(?=\d))?(\d[\d,]*(?:\.\d+)?)(\s?(?:k|m|bn|b|thousand|hundred|lakhs?|lacs?|crores?|million|billion)\b)?(\s+(?:naira|ngn|cedis?|ghs|kes|shillings?|rand|zar|usd|dollars?|pounds?|euros?)\b)?/gi;
+  // A sign or a written code before the number ("₦", "KSh", "KES", "GHS"), the number itself —
+  // thousands groups only, so "90,000, and" keeps its comma — a scale word, and a currency word after.
+  const re = /(?:([₦$£€₵¥₹]|\b(?:kshs?|kes|ngn|ghs|zar|usd|inr|rs)\b\.?)\s?|\b([Nn])(?=\d))?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s?(?:k|m|bn|b|thousand|hundred|lakhs?|lacs?|crores?|million|billion)\b)?(\s+(?:naira|ngn|cedis?|ghs|kes|kshs?|shillings?|rand|zar|usd|dollars?|pounds?|euros?)\b)?/gi;
+  // "KSh"/"KES" before the number is the sign itself — written once, never "KSh KSh590,000".
+  const signOf = (written?: string): string | undefined => {
+    const w = written?.trim();
+    if (!w) return undefined;
+    if (w.length === 1) return w;
+    return CURRENCY_MARKS.find((c) => c.re.test(w))?.sign;
+  };
   const toks: { start: number; end: number; value: number; sign?: string; money: boolean }[] = [];
   for (const m of t.matchAll(re)) {
     const raw = Number(m[3].replace(/,/g, ""));
@@ -483,7 +529,8 @@ export function amountInFull(text: string, cur: string): string {
     const value = raw * (m[4] ? scaleFor(m[4].trim()) : 1);
     // "%" right after means a percentage, never money.
     if (t[(m.index ?? 0) + m[0].length] === "%") continue;
-    toks.push({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, value, sign: m[1], money: Boolean(m[1] || m[2] || m[4] || m[5]) || value >= 1000 });
+    const sign = signOf(m[1]) ?? signOf(m[5]);
+    toks.push({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, value, sign, money: Boolean(m[1] || m[2] || m[4] || m[5]) || value >= 1000 });
   }
   // "50 to 70000" (from "fifty to seventy thousand"): the first borrows the second's scale when it fits.
   for (let i = 0; i + 1 < toks.length; i++) {

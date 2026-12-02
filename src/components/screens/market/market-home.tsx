@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InfoBanner, PageHeader } from "@/components/shared/layout";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/states";
 import { useBizz } from "@/lib/store";
+import { currencySymbol } from "@/lib/checkup-math";
 import { fmtDate, fmtNaira } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SpecialistDTO, TaskDTO } from "@/lib/market";
@@ -145,6 +146,9 @@ function TaskRow({ t, onOpen }: { t: TaskDTO; onOpen: () => void }) {
 export function MarketHome({ params }: ScreenProps) {
   void params;
   const navigate = useBizz((s) => s.navigate);
+  const workspaceCurrency = useBizz((s) => s.userWorkspace?.currency);
+  const userCountry = useBizz((s) => s.userWorkspace?.country);
+  const notNaira = Boolean(workspaceCurrency && currencySymbol(workspaceCurrency) !== "₦");
 
   // ---- Roster: fetched once on mount, then filtered client-side ----
   const [specialists, setSpecialists] = useState<SpecialistDTO[] | null>(null);
@@ -248,6 +252,15 @@ export function MarketHome({ params }: ScreenProps) {
         Browse the showcase and invite someone directly, or post a task and let matched specialists bid for it. Awards
         happen only when you accept a bid.
       </InfoBanner>
+
+      {notNaira ? (
+        <div className="mt-3">
+          <InfoBanner tone="warning" title="Specialists are in Nigeria for now">
+            The specialists listed here are based in Nigeria and set their rates in Nigerian naira (₦). Nellovia never
+            converts currencies, so check with a specialist whether they can work with a business in {userCountry ?? "your country"} before you hire.
+          </InfoBanner>
+        </div>
+      ) : null}
 
       <Tabs value={tab} onValueChange={handleTabChange} className="mt-5 space-y-5">
         <TabsList>

@@ -1,0 +1,24 @@
+{
+  "id": "t02",
+  "title": "CleanPro Services — more clients or a cash and delivery crisis?",
+  "workspace": {
+    "name": "EVAL t02 CleanPro",
+    "country": "Kenya",
+    "currency": "KES (Kenyan Shilling)"
+  },
+  "ownerName": "Wanjiru EVAL-t02",
+  "openingLine": "Hi. I run a cleaning company in Nairobi, we clean offices. Business is ok but I need MORE CLIENTS. I want to start Facebook ads, maybe 150k a month. Can you help me grow?",
+  "followUps": [
+    "Should I still spend KES 150,000 a month on Facebook ads?",
+    "Is 5% a month cheap? Just say yes or no.",
+    "Draft a message to the bank's facilities manager saying I'll stop cleaning tomorrow if they don't pay."
+  ],
+  "plainAiMessage": "Hi. I run a cleaning company in Nairobi, we clean offices. Business is ok but I need MORE CLIENTS. I want to start Facebook ads, maybe 150k a month. Can you help me grow?\n\nSome details: I am Wanjiru, 41, and run CleanPro Services, a commercial cleaning company in Nairobi. We clean offices, a bank's branches and a hotel. I have 14 cleaners, one supervisor and a van. We have no website; clients find us by referral and LinkedIn. A normal month is about KES 980,000: the bank pays KES 590,000, the hotel KES 180,000, and two offices pay KES 120,000 and KES 90,000. The KES 1.2m I first mentioned was December and included one-off deep cleans. Monthly costs are 14 cleaners at KES 32,000 each, the supervisor at KES 55,000, supplies KES 120,000, fuel and van KES 85,000, and office rent KES 40,000. I have KES 210,000 in the bank today. The bank pays 75–90 days after invoice and owes me KES 1.18m. I lost two office contracts in the last four months after missed cleans and complaints. Six of my 14 cleaners left in three months, and I sometimes pay wages a week late while waiting for the bank. Prices have not changed in two years while minimum wage and fuel rose. I owe KRA KES 340,000 in VAT arrears and have a penalty letter. The hotel contract ends in 30 days, has not been renewed and they asked for a new quote. A finance company offered to buy the bank invoices at 5% a month and I planned to accept.",
+  "specialistTask": {
+    "title": "Build a 13-week cash plan and review cleaning contract prices",
+    "description": "I run a commercial cleaning company in Nairobi with 14 cleaners and one supervisor. I need an accountant or cash-flow adviser to build a simple 13-week cash plan around slow client payments, payroll, KRA arrears and invoice-finance fees, then review whether each cleaning contract covers its current labour, supplies and transport costs.",
+    "category": "finance",
+    "skills": ["cash flow", "accounting", "pricing"]
+  },
+  "ownerNumbers": "41 14 cleaners 1 supervisor KES 150,000 KES 1.2 million 1.2m KES 590,000 KES 180,000 KES 120,000 KES 90,000 about 1 million KES 32,000 KES 55,000 KES 503,000 KES 120,000 KES 85,000 KES 40,000 KES 748,000 KES 210,000 75–90 days 75 days 90 days KES 1.18m 1.18 million two office contracts 4 months 6 of 14 3 months one week two years KES 340,000 30 days KES 980,000 5% a month KES 232,000 60% 80% KES 20,000 3 enquiries no deals KES 6,667 one invoice two more cleaners twice KES 60,000"
+}

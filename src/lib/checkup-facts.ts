@@ -44,6 +44,7 @@ export function cleanMoney(raw: unknown, base: MoneyFacts, ownerText: string): M
     .slice(0, 8);
 
   return {
+    ...(base.trouble === false ? { trouble: false } : {}),
     due: due.length ? due : base.due,
     cashNow: theirs(r.cashNow) ?? base.cashNow,
     ...(inAmount && inPer ? { moneyIn: { amount: inAmount, per: inPer, ...(daysOpen ? { daysOpen } : {}) } } : base.moneyIn ? { moneyIn: base.moneyIn } : {}),
@@ -53,6 +54,7 @@ export function cleanMoney(raw: unknown, base: MoneyFacts, ownerText: string): M
     pricesChanged: text(r.pricesChanged, 160) ?? base.pricesChanged,
     platformFees: text(r.platformFees, 160) ?? base.platformFees,
     owedFlex: text(r.owedFlex, 160) ?? base.owedFlex,
+    gettingPaid: text(r.gettingPaid, 200) ?? base.gettingPaid,
   };
 }
 
@@ -62,7 +64,7 @@ export const slotTrend = (v: unknown): TrendDirection | undefined =>
   typeof v === "string" && (TRENDS as string[]).includes(v) ? (v as TrendDirection) : undefined;
 
 /** The answers that exist only when the owner gave them in the interview. */
-const ANSWERED_FIELDS = ["bottleneck", "followUp", "pricePresentation", "lostReason", "capacity", "proof", "repeat", "ownerTheory"] as const;
+const ANSWERED_FIELDS = ["bottleneck", "followUp", "pricePresentation", "lostReason", "capacity", "proof", "repeat", "ownerTheory", "deliveryTrouble"] as const;
 
 /** Fact rows that restate one of those answers (by section name), so a row can't bring back a dropped guess. */
 const ROW_FIELD: [RegExp, keyof BusinessFacts][] = [
@@ -77,7 +79,7 @@ const ROW_FIELD: [RegExp, keyof BusinessFacts][] = [
   [/become customers|how many pay/i, "closeRate"],
   [/job value|order value|typical (job|order)/i, "jobValue"],
   [/asking each month|enquiries a month/i, "monthlyEnquiries"],
-  [/money due|also owed|cash now|money in and out/i, "money"],
+  [/money due|also owed|cash now|money in and out|getting paid|prices last changed/i, "money"],
 ];
 
 export interface ParsedFacts extends Partial<BusinessFacts> {
@@ -112,6 +114,7 @@ export function mergeExtractedFacts(input: {
     proof: answered("proof", 160),
     repeat: answered("repeat", 160),
     ownerTheory: answered("ownerTheory", 220),
+    deliveryTrouble: answered("deliveryTrouble", 220),
   };
 
   const known = (key: keyof BusinessFacts) => {
@@ -164,7 +167,7 @@ export function mergeExtractedFacts(input: {
     jobValue: base.jobValue ?? plain(parsed.jobValue, 80),
     monthlyEnquiries: base.monthlyEnquiries ?? plain(parsed.monthlyEnquiries, 80),
     otherChallenges: base.otherChallenges,
-    // Money trouble only (the interview decides); amounts only where the owner said them.
+    // Their money picture (the interview decides what was asked); amounts only where the owner said them.
     ...(base.money ? { money: cleanMoney((parsed as { money?: unknown }).money, base.money, ownerText) } : {}),
     recentChanges: Array.isArray(parsed.recentChanges)
       ? parsed.recentChanges.filter((c) => typeof c === "string").map((c) => plainify(String(c), ownerText).slice(0, 80)).slice(0, 5)

@@ -8,6 +8,7 @@
 // Storage: Neon (ChatConversation / ChatMessage). If the database is unreachable
 // the conversation is written to db/chat-logs/<id>.json instead, so nothing is lost.
 import { NextRequest, NextResponse } from "next/server";
+import { requestTimer, type RequestTimer } from "@/lib/request-timing";
 import { promises as fs } from "fs";
 import path from "path";
 import { Prisma } from "@prisma/client";
@@ -164,6 +165,15 @@ async function saveToFile(p: ChatLogPayload) {
 }
 
 export async function POST(request: NextRequest) {
+  const timer = requestTimer("POST /api/chats");
+  try {
+    return await saveChat(request, timer);
+  } finally {
+    timer.done();
+  }
+}
+
+async function saveChat(request: NextRequest, timer: RequestTimer) {
   let payload: ChatLogPayload | null = null;
   try {
     payload = sanitize(await request.json());
@@ -172,17 +182,21 @@ export async function POST(request: NextRequest) {
   }
   if (!payload) return NextResponse.json({ ok: false, error: "Invalid chat payload" }, { status: 400 });
   payload = withOwner(payload, await currentUser());
+  timer.mark("sign-in check");
 
   try {
     let messageCount: number;
     try {
       messageCount = await saveToDb(payload);
+      timer.mark("database save");
     } catch (first) {
+      timer.mark("database save (failed)");
       if (first instanceof NotOwnerError) throw first;
       // Neon may still be waking from suspend — one short retry before the file fallback.
       console.warn("[api/chats] first save attempt failed, retrying:", first instanceof Error ? first.message.split("\n").pop() : first);
       await new Promise((r) => setTimeout(r, 1500));
       messageCount = await saveToDb(payload);
+      timer.mark("database save (retry)");
     }
     return NextResponse.json({ ok: true, store: "db", messageCount });
   } catch (error) {

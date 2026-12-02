@@ -4,7 +4,7 @@
 // Everything measured comes from what the owner actually gave us — the checkup
 // conversation and any manual entries. Where we have nothing, we say so.
 import type { Business, BusinessType, MonthlyPoint } from "../types";
-import type { BusinessFacts } from "../checkup";
+import { checkupCoverage, type BusinessFacts } from "../checkup";
 import type { UserWorkspaceMeta, WorkspaceId } from "./businesses";
 import type { ManualEntry } from "../types";
 
@@ -90,13 +90,15 @@ export function monthlyFromOwner(months: OwnerMonth[]): MonthlyPoint[] {
 
 function coverageAreas(facts: BusinessFacts | null, hasEntries: boolean) {
   const areas: Business["dataCoverage"]["areas"] = [];
+  // The same count as the setup screen: the key answers really given, never "100%" for finishing.
+  const cov = checkupCoverage(facts);
   areas.push(
     facts
       ? {
           area: "Business context",
-          coverage: 100,
-          known: "What you sell, who you serve, your channels, goal and recent changes — from your checkup conversation.",
-          missing: "Nothing — this came from you directly.",
+          coverage: cov.percent,
+          known: `${cov.known} of ${cov.total} key answers from your checkup conversation (what you sell, who you serve, your money and more).`,
+          missing: cov.missing.length ? `Still missing: ${cov.missing.join("; ")}.` : "Nothing — every key answer came from you directly.",
           unlocks: "Already powering your first diagnosis and Ask.",
         }
       : {

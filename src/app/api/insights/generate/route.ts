@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAiSession } from "@/lib/ai-route-guard";
 import { completeText } from "@/lib/ai";
-import { extractJson, clampPercent, type BusinessContextPayload, type BusinessFacts } from "@/lib/checkup";
+import { clampPercent, type BusinessContextPayload, type BusinessFacts } from "@/lib/checkup";
 import { plainify } from "@/lib/checkup-math";
 import { CONSULTANT_PATTERNS, NUMBER_RULES, VOICE_RULES, formatBusinessContext } from "@/lib/ai-voice";
+import { AI_ANSWER_BUDGET_MS, MIN_RETRY_MS, requestTimer } from "@/lib/request-timing";
+import { InsightsShape, parseAiJson, retryNote } from "@/lib/ai-json";
 import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers } from "@/lib/grounding";
 import { SAME_SUBJECT, sharedWords } from "@/lib/overlap";
 import { getSession } from "@/lib/auth/session";
@@ -101,8 +103,10 @@ function coveredSubjects(ctx: BusinessContextPayload): string[] {
 }
 
 export async function POST(request: NextRequest) {
+  const timer = requestTimer("POST /api/insights/generate");
   // Paid AI: signed-in accounts only, with a per-account limit.
   const guard = await requireAiSession("insights");
+  timer.mark("sign-in check");
   if (guard.response) return guard.response;
 
   try {
@@ -137,14 +141,22 @@ export async function POST(request: NextRequest) {
     let list: RawInsight[] = [];
     let feedback = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await completeText(SYSTEM, attempt === 0 ? prompt : `${prompt}\n\n${feedback}`, { maxTokens: 3200, profile: "quality" });
+      if (attempt > 0 && timer.left(AI_ANSWER_BUDGET_MS) < MIN_RETRY_MS) break;
+      const raw = await completeText(SYSTEM, attempt === 0 ? prompt : `${prompt}\n\n${feedback}`, {
+        maxTokens: 3200,
+        profile: "quality",
+        trace: guard.trace,
+        ...(attempt > 0 ? { timeoutMs: timer.left(AI_ANSWER_BUDGET_MS) } : {}),
+      });
+      timer.mark(`AI attempt ${attempt + 1}`);
       if (!raw) break;
-      const parsed = extractJson<{ insights?: unknown }>(raw);
-      if (!parsed || !Array.isArray(parsed.insights) || parsed.insights.length === 0) {
-        feedback = "YOUR PREVIOUS ANSWER WAS NOT VALID JSON. Output ONLY the raw JSON object.";
+      const read = parseAiJson(raw, InsightsShape);
+      if (!read.ok) {
+        console.warn(`[api/insights] answer did not fit the format (attempt ${attempt + 1}): ${read.problem}`);
+        feedback = retryNote(read.problem);
         continue;
       }
-      list = parsed.insights.filter((r): r is RawInsight => !!r && typeof r === "object");
+      list = read.data.insights as RawInsight[];
       const bad = invented(list);
       const repeats = list.flatMap((r) => {
         const s = repeatOf(r);
@@ -211,5 +223,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[api/insights/generate] error:", error);
     return NextResponse.json({ ok: false, error: "Generation failed" }, { status: 500 });
+  } finally {
+    timer.done();
   }
 }

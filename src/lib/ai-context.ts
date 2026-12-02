@@ -6,6 +6,26 @@
 import type { BusinessContextPayload, BusinessFacts, DiagnosisContent, TranscriptTurn } from "./checkup";
 import { loadPlanProgress, planIdFor } from "./plan-progress";
 import { daysSince, friendlyDate, nextCheckIn } from "./coach";
+
+/**
+ * What the owner said in their check-ins, in their own words (typed answers only — a tap
+ * answer is already in the check-in's result), newest last. Check-ins are where news comes
+ * out (a worker left, a client paid, a price changed), so every feature hears it.
+ */
+export function checkinWords(coach: CoachState | null | undefined, workspaceId: string, limit = 10): string[] {
+  if (!coach) return [];
+  const out: { at: string; line: string }[] = [];
+  for (const st of coach.steps.filter((x) => x.workspaceId === workspaceId)) {
+    for (const ci of st.checkIns) {
+      if (!ci.doneAt) continue;
+      for (const a of ci.answers ?? []) {
+        if (!a.typed || !a.answer.trim()) continue;
+        out.push({ at: ci.doneAt, line: `${friendlyDate(ci.doneAt)}, while trying "${st.step.title}" — asked "${a.question.slice(0, 140)}", they said: "${a.answer.slice(0, 300)}"` });
+      }
+    }
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at)).slice(-limit).map((x) => x.line);
+}
 import type { CoachState } from "./store";
 
 /** The step being tried right now and what check-ins taught us, for the AI context. */
@@ -13,7 +33,8 @@ export function coachingContext(coach: CoachState | null | undefined, workspaceI
   if (!coach) return null;
   const active = coach.steps.find((x) => x.workspaceId === workspaceId && x.status === "active");
   const learnings = coach.learnings.map((l) => l.text).slice(-6);
-  if (!active && !learnings.length) return null;
+  const said = checkinWords(coach, workspaceId);
+  if (!active && !learnings.length && !said.length) return null;
   const next = active ? nextCheckIn(active.checkIns) : null;
   return {
     active: active
@@ -28,6 +49,7 @@ export function coachingContext(coach: CoachState | null | undefined, workspaceI
         }
       : null,
     learnings,
+    ...(said.length ? { said } : {}),
   };
 }
 

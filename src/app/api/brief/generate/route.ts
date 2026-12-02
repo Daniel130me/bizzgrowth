@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAiSession } from "@/lib/ai-route-guard";
 import { completeText } from "@/lib/ai";
-import { extractJson, type BusinessContextPayload, type BusinessFacts } from "@/lib/checkup";
+import { type BusinessContextPayload, type BusinessFacts } from "@/lib/checkup";
 import { parseAmount, plainify } from "@/lib/checkup-math";
 import { CONSULTANT_PATTERNS, NUMBER_RULES, VOICE_RULES, formatBusinessContext } from "@/lib/ai-voice";
 import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers } from "@/lib/grounding";
+import { BriefShape, parseAiJson, retryNote } from "@/lib/ai-json";
+import { AI_ANSWER_BUDGET_MS, MIN_RETRY_MS, requestTimer } from "@/lib/request-timing";
 import type { Brief, BriefSection } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -54,8 +56,10 @@ interface BriefInput {
 }
 
 export async function POST(request: NextRequest) {
+  const timer = requestTimer("POST /api/brief/generate");
   // Paid AI: signed-in accounts only, with a per-account limit.
   const guard = await requireAiSession("brief");
+  timer.mark("sign-in check");
   if (guard.response) return guard.response;
 
   try {
@@ -86,15 +90,23 @@ export async function POST(request: NextRequest) {
     let title: unknown = null;
     let feedback = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await completeText(systemFor(kind), attempt === 0 ? prompt : `${prompt}\n\n${feedback}`, { maxTokens: 3000, profile: "quality" });
+      if (attempt > 0 && timer.left(AI_ANSWER_BUDGET_MS) < MIN_RETRY_MS) break;
+      const raw = await completeText(systemFor(kind), attempt === 0 ? prompt : `${prompt}\n\n${feedback}`, {
+        maxTokens: 3000,
+        profile: "quality",
+        trace: guard.trace,
+        ...(attempt > 0 ? { timeoutMs: timer.left(AI_ANSWER_BUDGET_MS) } : {}),
+      });
+      timer.mark(`AI attempt ${attempt + 1}`);
       if (!raw) break;
-      const parsed = extractJson<{ title?: unknown; sections?: unknown }>(raw);
-      if (!parsed || !Array.isArray(parsed.sections) || parsed.sections.length === 0) {
-        feedback = "YOUR PREVIOUS ANSWER WAS NOT VALID JSON. Output ONLY the raw JSON object.";
+      const read = parseAiJson(raw, BriefShape);
+      if (!read.ok) {
+        console.warn(`[api/brief] answer did not fit the format (attempt ${attempt + 1}): ${read.problem}`);
+        feedback = retryNote(read.problem);
         continue;
       }
-      sectionsRaw = (parsed.sections as unknown[]).filter((s): s is Record<string, unknown> => !!s && typeof s === "object" && typeof (s as Record<string, unknown>).heading === "string");
-      title = parsed.title;
+      sectionsRaw = read.data.sections as Record<string, unknown>[];
+      title = read.data.title;
       const bad = [...new Set(textsOf(sectionsRaw).flatMap((t) => ungroundedNumbers(t, allowed, { priceRange })))];
       if (bad.length === 0) break;
       feedback = `YOUR PREVIOUS ANSWER USED FIGURES THAT ARE NOT IN THE CONTEXT (${bad.join(", ")}). Write it again without them.`;
@@ -133,5 +145,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[api/brief/generate] error:", error);
     return NextResponse.json({ ok: false, error: "Generation failed" }, { status: 500 });
+  } finally {
+    timer.done();
   }
 }

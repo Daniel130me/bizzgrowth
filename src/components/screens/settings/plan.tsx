@@ -8,6 +8,8 @@ import { Progress } from "@/components/ui/progress";
 import { PageHeader, SectionCard } from "@/components/shared/layout";
 import { InfoBanner } from "@/components/shared/layout";
 import { useBizz, useConnectionsFor } from "@/lib/store";
+import { currencySymbol } from "@/lib/checkup-math";
+import { useTeam } from "../team/helpers";
 
 interface UsageRow {
   label: string;
@@ -22,6 +24,9 @@ export function PlanSettings() {
   const plan = useBizz((s) => s.settings.plan);
   const businessId = useBizz((s) => s.businessId);
   const connections = useConnectionsFor(businessId);
+  const team = useTeam();
+  const ownWorkspace = businessId === "user-workspace";
+  const cur = currencySymbol(useBizz((s) => s.userWorkspace?.currency));
 
   // Connected external sources (manual entry is not counted against integration limits).
   const connectedSources = Object.entries(connections).filter(
@@ -31,8 +36,9 @@ export function PlanSettings() {
   const usage: UsageRow[] = [
     { label: "Workspaces", used: 1, limit: 1, caption: "One workspace per account during beta." },
     { label: "Connected sources", used: connectedSources, limit: 3, caption: "Meta Ads and Google Ads count; manual entry does not." },
-    { label: "Team members", used: 5, limit: 5, caption: "Includes pending invitations." },
-    { label: "Data history", used: 8, limit: 12, unit: "months", caption: "Diagnoses use the available history window." },
+    { label: "Team members", used: team.length, limit: 5, caption: "Includes pending invitations." },
+    // A real workspace's history starts with its checkup — never a made-up number of months.
+    ...(ownWorkspace ? [] : [{ label: "Data history", used: 8, limit: 12, unit: "months", caption: "Diagnoses use the available history window." }]),
   ];
 
   return (
@@ -90,7 +96,14 @@ export function PlanSettings() {
         </p>
       </SectionCard>
 
-      <SectionCard title="What paid plans add" description="Illustrative capabilities for the prototype.">
+      <SectionCard
+        title="What paid plans add"
+        description={
+          ownWorkspace && cur !== "₦"
+            ? "Illustrative capabilities for the prototype. Prices are shown in Nigerian naira (₦) — prices in your currency aren't set yet."
+            : "Illustrative capabilities for the prototype."
+        }
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="rounded-xl border p-4">
             <div className="flex items-baseline justify-between">

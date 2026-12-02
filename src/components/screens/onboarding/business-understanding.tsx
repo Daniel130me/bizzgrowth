@@ -63,7 +63,8 @@ function applyEdits(base: BusinessFacts, rows: Fact[], type: BusinessFacts["busi
     // Cash now is one figure: an edit to it is an edit to their money picture.
     if (/^cash now/.test(s)) {
       if (next.money && r.value.trim()) next.money = { ...next.money, cashNow: r.value.trim() };
-    } else if (/become customers|how many pay|enquiries that/.test(s)) next.closeRate = r.value;
+    } else if (/behind missed|missed work/.test(s)) next.deliveryTrouble = r.value;
+    else if (/become customers|how many pay|enquiries that/.test(s)) next.closeRate = r.value;
     else if (/give your price|how you give|price is given/.test(s)) next.pricePresentation = r.value;
     else if (/don't buy|dont buy|do not buy|don't go ahead/.test(s)) next.lostReason = r.value;
     else if (/room for more|more work|capacity/.test(s)) next.capacity = r.value;
@@ -77,7 +78,7 @@ function applyEdits(base: BusinessFacts, rows: Fact[], type: BusinessFacts["busi
     else if (/journey/.test(s)) {
       const steps = r.value.split(/\s*(?:→|->|>|,|;|\n)\s*/).map((v) => v.trim()).filter(Boolean);
       if (steps.length > 0) next.journey = steps.slice(0, 12);
-    } else if (/channel|source|find you|found via/.test(s)) next.channels = splitList(r.value);
+    } else if (/channel|source|find you|found via/.test(s)) next.channels = splitList(r.value.replace(/\s+(?:and|&|\+)\s+/gi, ", "));
     else if (/recent change/.test(s)) next.recentChanges = splitList(r.value);
     else if (/goal/.test(s)) next.primaryGoal = r.value;
     else if (/sell|offer|product|service/.test(s)) next.whatTheySell = r.value;

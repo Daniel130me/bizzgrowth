@@ -1,14 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAiSession } from "@/lib/ai-route-guard";
 import { completeText } from "@/lib/ai";
-import { extractJson, type AskAnswerContent, type AskWorkspaceContext } from "@/lib/checkup";
+import { type AskAnswerContent, type AskWorkspaceContext } from "@/lib/checkup";
 import { DRAFT_KIND_ENUM, DRAFT_KIND_GUIDE, cleanDraftHint } from "@/lib/coach";
-import { plainify } from "@/lib/checkup-math";
+import { currencySymbol, plainify } from "@/lib/checkup-math";
+import { rateCostLines } from "@/lib/rate-math";
+import { AskAnswerShape, parseAiJson, retryNote } from "@/lib/ai-json";
+import { runSums } from "@/lib/calculators";
+import {
+  CALCULATOR_RULES,
+  CORRECTION_RE,
+  SUMS_FIELD,
+  calculatorResultsBlock,
+  droppedSumsNote,
+  readSums,
+  resultsUsable,
+  workingsOf,
+} from "@/lib/calculator-turn";
+import { calculatorsOn, recordCalculatorUses, usesFromResults } from "@/lib/calculator-records";
 import { CONSULTANT_PATTERNS, NUMBER_RULES, VOICE_RULES, formatBusinessContext } from "@/lib/ai-voice";
-import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers } from "@/lib/grounding";
+import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers, type AllowedNumbers } from "@/lib/grounding";
 import { cleanNoticed } from "@/lib/challenges";
 import { getSession } from "@/lib/auth/session";
 import { measuredContext } from "@/lib/connectors/summary";
+import { AI_ANSWER_BUDGET_MS, MIN_RETRY_MS, requestTimer } from "@/lib/request-timing";
 
 export const runtime = "nodejs";
 
@@ -33,6 +48,7 @@ ${DRAFT_KIND_GUIDE}
 - If previous questions in this session are provided, build on them and move the conversation forward — never repeat earlier wording.
 - If the owner is FOLLOWING UP ON AN EARLIER ANSWER (that block is in the context), their question is about that answer: build on it, refer to it naturally in a few words ("On the showcase idea…"), and never repeat it back.
 - If their question tells you something you didn't know (that they already owe money, a date something is due, a new cost or problem), pick it up: say what it changes, and ask for the one missing detail that matters most (how much, and when it is due).
+- When they ask about a rate (interest, a fee, invoice finance, a loan) and COMPUTED RATE COST lines are given, answer with those figures plainly — what it costs a month and what that is a year — and compare it with the cheaper ways to get the money (getting paid faster, talking to whoever is owed). Never say you can't work it out.
 - THE OWNER'S OWN WORDS IN THEIR CHECKUP are part of what you know: never say you don't know a figure or a fact they gave there.
 - If the snapshot cannot answer the question, say so plainly in one sentence, give your best reasoning from what they DID tell you, and name the cheapest way to find out (e.g. "count the next 10 people who ask").
 - Offer 2-3 natural next questions THEY might ask you next, in their voice ("How do I follow up without sounding pushy?").
@@ -65,8 +81,10 @@ Rules:
 const HISTORY_TURNS = 4;
 
 export async function POST(request: NextRequest) {
+  const timer = requestTimer("POST /api/ask");
   // Paid AI: signed-in accounts only, with a per-account limit.
   const guard = await requireAiSession("ask");
+  timer.mark("sign-in check");
   if (guard.response) return guard.response;
 
   try {
@@ -76,7 +94,12 @@ export async function POST(request: NextRequest) {
       /** The earlier answer this question follows up on (may be older than the recent turns). */
       replyTo?: { question?: unknown; summary?: unknown };
       workspace?: AskWorkspaceContext;
+      /** Development only: false answers without calculators, to compare the two. */
+      calculators?: boolean;
     };
+    // On unless turned off in Admin → Calculators; `calculators: false` compares with and without, in development only.
+    const useCalculators = (await calculatorsOn()) && !(process.env.NODE_ENV !== "production" && body.calculators === false);
+    const system = useCalculators ? `${SYSTEM}\n\n${CALCULATOR_RULES}\nIn the JSON object, also return ${SUMS_FIELD}.` : SYSTEM;
 
     const question = (body.question ?? "").trim().slice(0, 500);
     if (!question) {
@@ -108,6 +131,9 @@ export async function POST(request: NextRequest) {
 
     // The owner's business in full (checkup, diagnosis, plan) + the numeric snapshot.
     const { business, ...snapshot } = workspace;
+    // A rate they asked about ("5% a month on 590,000"), worked out in code so the answer can say what it costs.
+    const cur = currencySymbol(business?.currency ?? workspace.currency);
+    const rateLines = rateCostLines([replyTo?.question ?? "", ...history.map((h) => h.question), question].join("\n"), cur);
     const prompt = [
       formatBusinessContext(business ?? null),
       "",
@@ -118,6 +144,7 @@ export async function POST(request: NextRequest) {
       "",
       ...(replyBlock ? [replyBlock, ""] : []),
       `OWNER'S QUESTION:\n${question}`,
+      ...(rateLines.length ? ["", `COMPUTED RATE COST (worked out in code from figures they gave — quote exactly):\n${rateLines.map((l) => `- ${l}`).join("\n")}`] : []),
     ].join("\n");
 
     const ownerText = [question, ...history.map((h) => h.question), ...(replyTo ? [replyTo.question] : [])].join("\n");
@@ -127,13 +154,27 @@ export async function POST(request: NextRequest) {
       const w = (p as { words?: { body?: unknown } }).words;
       return w && typeof w.body === "string" ? w.body : "";
     };
-    const inventedIn = (p: Partial<AskAnswerContent>) =>
-      [...(p.grounded ?? []), p.interpretation ?? "", wordsOf(p)].flatMap((t) => ungroundedNumbers(String(t ?? ""), allowed));
+    const inventedIn = (p: Partial<AskAnswerContent>, from = allowed) =>
+      [...(p.grounded ?? []), p.interpretation ?? "", wordsOf(p)].flatMap((t) => ungroundedNumbers(String(t ?? ""), from));
+    const recordBase = { feature: "ask", userId: guard.session.userId, workspaceId: guard.session.workspaceId ?? undefined, question };
+    // The owner correcting a figure an earlier answer used — the most useful signal for the review.
+    if (useCalculators && (history.length > 0 || replyTo) && CORRECTION_RE.test(question) && /\d/.test(question)) {
+      recordCalculatorUses([{ ...recordBase, kind: "correction", detail: replyTo?.summary.slice(0, 300) }]);
+    }
 
     let parsed: Partial<AskAnswerContent> | null = null;
     let feedback = "";
+    timer.mark("business data");
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await completeText(SYSTEM, attempt === 0 ? prompt : `${prompt}\n\n${feedback}`, { maxTokens: 2600, profile: "quality" });
+      // A second try only when it can still finish in time — the owner is waiting.
+      if (attempt > 0 && timer.left(AI_ANSWER_BUDGET_MS) < MIN_RETRY_MS) break;
+      const raw = await completeText(system, attempt === 0 ? prompt : `${prompt}\n\n${feedback}`, {
+        maxTokens: 2600,
+        profile: "quality",
+        trace: guard.trace,
+        ...(attempt > 0 ? { timeoutMs: timer.left(AI_ANSWER_BUDGET_MS) } : {}),
+      });
+      timer.mark(`AI attempt ${attempt + 1}`);
       if (raw === null) {
         if (attempt === 0) {
           // The model is genuinely unreachable — say so instead of degrading to a script.
@@ -141,33 +182,81 @@ export async function POST(request: NextRequest) {
         }
         break;
       }
-      const candidate = extractJson<Partial<AskAnswerContent>>(raw);
-      if (!candidate || !Array.isArray(candidate.grounded) || candidate.grounded.length === 0) {
-        feedback = `YOUR PREVIOUS ANSWER WAS NOT VALID JSON. Output ONLY the raw JSON object — no prose before or after, no markdown fences. Keep "grounded" to 2 short paragraphs so it stays short and valid.`;
+      const read = parseAiJson(raw, AskAnswerShape);
+      if (!read.ok) {
+        console.warn(`[api/ask] answer did not fit the format (attempt ${attempt + 1}): ${read.problem}`);
+        feedback = `${retryNote(read.problem)} Keep "grounded" to 2 short paragraphs so it stays short and valid.`;
         continue;
       }
+      const candidate = read.data as Partial<AskAnswerContent>;
       parsed = candidate;
+      const asked = useCalculators ? readSums(candidate) : { sums: [], dropped: [] };
+      if (asked.dropped.length) {
+        recordCalculatorUses(asked.dropped.map((d) => ({ ...recordBase, kind: "refused" as const, detail: `didn't fit the format: ${d}` })));
+      }
+      // It asked for sums: the final answer comes from the calculators' results, so no retry for this one.
+      if (asked.sums.length) break;
+      // It asked, but none could be read: let it send them again rather than answer without the figure.
+      if (asked.dropped.length) {
+        feedback = droppedSumsNote(asked.dropped);
+        continue;
+      }
       const invented = [...new Set(inventedIn(candidate))];
       if (invented.length === 0) break;
-      feedback = `YOUR PREVIOUS ANSWER USED FIGURES THAT ARE NOT IN THE BUSINESS CONTEXT OR SNAPSHOT (${invented.join(", ")}). Answer again without them — use only the owner's own numbers and the COMPUTED lines, or say plainly that the number isn't known yet.`;
+      feedback = useCalculators
+        ? `YOUR PREVIOUS ANSWER WORKED OUT FIGURES YOURSELF (${invented.join(", ")}) — they are not in the business context or snapshot. If the answer needs those figures, ask for them in "sums" (see SUMS) and write your best answer without them; Nellovia will work them out exactly. Otherwise answer again without them.`
+        : `YOUR PREVIOUS ANSWER USED FIGURES THAT ARE NOT IN THE BUSINESS CONTEXT OR SNAPSHOT (${invented.join(", ")}). Answer again without them — use only the owner's own numbers and the COMPUTED lines, or say plainly that the number isn't known yet.`;
     }
 
     if (!parsed || !Array.isArray(parsed.grounded) || parsed.grounded.length === 0) {
       return NextResponse.json({ ok: false, error: "No answer produced" }, { status: 502 });
     }
 
+    // Sums it asked for: worked out in code, then one more call writes the answer with the results.
+    // Anything that goes wrong keeps the first answer — exactly what Ask gave before calculators.
+    let checkedAgainst = allowed;
+    let workings: string[] = [];
+    const sums = useCalculators ? readSums(parsed).sums : [];
+    if (sums.length) {
+      const results = runSums(sums, allowed, cur);
+      const uses = usesFromResults(recordBase, sums, results);
+      // Every sum refused or beyond the calculators: the first answer stands (already recorded above).
+      let fellBack = "";
+      if (resultsUsable(results) && timer.left(AI_ANSWER_BUDGET_MS) < MIN_RETRY_MS) {
+        fellBack = "not enough time left for the answer with the results";
+      } else if (resultsUsable(results)) {
+        const withResults = `${prompt}\n\n${calculatorResultsBlock(results)}`;
+        const raw = await completeText(system, withResults, {
+          maxTokens: 2600,
+          profile: "quality",
+          trace: guard.trace,
+          timeoutMs: timer.left(AI_ANSWER_BUDGET_MS),
+        });
+        timer.mark("AI with calculator results");
+        const read = parseAiJson(raw, AskAnswerShape);
+        if (read.ok) {
+          parsed = read.data as Partial<AskAnswerContent>;
+          checkedAgainst = collectAllowedNumbers(withResults);
+          workings = workingsOf(results);
+        } else {
+          fellBack = raw === null ? "the AI did not answer with the results" : `the answer with the results did not fit the format: ${read.problem}`;
+        }
+      }
+      recordCalculatorUses(fellBack ? [...uses, { ...recordBase, kind: "fallback", detail: fellBack }] : uses);
+    }
+
     // Still untraceable after a retry: drop those sentences; tell the owner honestly if that leaves nothing.
     let verified = true;
-    if (inventedIn(parsed).length > 0) {
-      const grounded = parsed.grounded.map((g) => dropUngroundedSentences(String(g), allowed)).filter((g) => g.length > 0);
+    if (inventedIn(parsed, checkedAgainst).length > 0) {
+      const grounded = parsed.grounded!.map((g) => dropUngroundedSentences(String(g), checkedAgainst)).filter((g) => g.length > 0);
       if (grounded.length > 0) {
         // Words to send with an untraceable figure are left out entirely (the draft button still offers them).
         const words = (parsed as { words?: unknown }).words;
         parsed = {
           ...parsed,
           grounded,
-          interpretation: parsed.interpretation ? dropUngroundedSentences(parsed.interpretation, allowed) || undefined : undefined,
-          ...(words && ungroundedNumbers(wordsOf(parsed), allowed).length ? { words: null } : {}),
+          interpretation: parsed.interpretation ? dropUngroundedSentences(parsed.interpretation, checkedAgainst) || undefined : undefined,
+          ...(words && ungroundedNumbers(wordsOf(parsed), checkedAgainst).length ? { words: null } : {}),
         } as Partial<AskAnswerContent>;
       } else {
         verified = false;
@@ -176,10 +265,15 @@ export async function POST(request: NextRequest) {
     // A new problem the owner described — offered as a challenge to add, never added by itself.
     const list = (business?.challenges ?? []).map((c) => ({ id: c.id, title: c.title, status: c.status }));
     const newChallenge = workspace.isUserWorkspace ? cleanNoticed((parsed as { newChallenge?: unknown }).newChallenge, question, list) : null;
-    return NextResponse.json({ ok: true, answer: { ...normalizeAnswer(parsed, ownerText), verified, newChallenge } });
+    return NextResponse.json({
+      ok: true,
+      answer: { ...normalizeAnswer(parsed, ownerText, allowed), verified, newChallenge, ...(workings.length ? { workings } : {}) },
+    });
   } catch (error) {
     console.error("[api/ask] error:", error);
     return NextResponse.json({ ok: false, error: "Ask failed" }, { status: 500 });
+  } finally {
+    timer.done();
   }
 }
 
@@ -193,7 +287,8 @@ function cleanWords(raw: unknown, ownerText: string): { title: string; body: str
   return { title, body };
 }
 
-function normalizeAnswer(parsed: Partial<AskAnswerContent>, ownerText: string): AskAnswerContent {
+/** `given`: the figures in the context and snapshot, before any calculator results. */
+function normalizeAnswer(parsed: Partial<AskAnswerContent>, ownerText: string, given: AllowedNumbers): AskAnswerContent {
   const plain = (s: string, cap: number) => plainify(s.replace(/\s+\n/g, "\n").trim(), ownerText).slice(0, cap);
   return {
     grounded: parsed.grounded!.filter((g) => typeof g === "string" && g.trim()).map((g) => plain(String(g), 800)).slice(0, 5),
@@ -212,9 +307,12 @@ function normalizeAnswer(parsed: Partial<AskAnswerContent>, ownerText: string): 
           .map((e) => ({
             label: plain(String(e.label), 60),
             value: String(e.value).slice(0, 60),
-            provenance: (["measured", "user-supplied", "estimated", "ai-interpretation"] as const).includes(e.provenance as "measured")
-              ? e.provenance
-              : "ai-interpretation",
+            provenance: !(["measured", "user-supplied", "estimated", "ai-interpretation"] as const).includes(e.provenance as "measured")
+              ? "ai-interpretation"
+              : // A figure only the calculators produced was worked out from other values, never measured.
+                e.provenance === "measured" && ungroundedNumbers(String(e.value), given).length > 0
+                ? "estimated"
+                : e.provenance,
             source: String(e.source ?? "Workspace data").slice(0, 80),
           }))
           .slice(0, 4)

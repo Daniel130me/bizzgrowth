@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { getSession, type SessionUser } from "./auth/session";
+import type { AiTrace } from "./ai-tracing";
 
 type Bucket = { count: number; resetAt: number };
 const store = globalThis as unknown as { __bizzAiRateBuckets?: Map<string, Bucket> };
@@ -27,7 +28,9 @@ export function aiRateLimited(key: string, limit = AI_ROUTE_LIMIT_PER_MINUTE, wi
 }
 
 /** The signed-in account for an AI route — or the response to send instead (401 signed out, 429 too many). */
-export async function requireAiSession(feature: string): Promise<{ session: SessionUser; response?: never } | { session?: never; response: NextResponse }> {
+export async function requireAiSession(
+  feature: string,
+): Promise<{ session: SessionUser; trace: AiTrace; response?: never } | { session?: never; trace?: never; response: NextResponse }> {
   const session = await getSession().catch(() => null);
   if (!session) {
     return { response: NextResponse.json({ ok: false, error: "Please sign in again to use Nellovia." }, { status: 401, headers: { "Cache-Control": "no-store" } }) };
@@ -37,5 +40,6 @@ export async function requireAiSession(feature: string): Promise<{ session: Sess
       response: NextResponse.json({ ok: false, error: "That's a lot of requests in a minute — please wait a moment and try again." }, { status: 429, headers: { "Cache-Control": "no-store" } }),
     };
   }
-  return { session };
+  // Files this feature's AI calls under the feature and workspace (internal ids only) for review.
+  return { session, trace: { name: feature, userId: session.userId, sessionId: session.workspaceId ?? session.userId } };
 }

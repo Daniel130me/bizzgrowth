@@ -10,7 +10,7 @@
 // (WhatsApp chats, walk-ins, a price change, a slow week), so asking — briefly,
 // kindly, with tap answers — is the app's only way of knowing.
 
-import type { BusinessFacts, FocusStage, MoneyUpdates } from "./checkup";
+import { inMoneyTrouble, type BusinessFacts, type FocusStage, type MoneyUpdates } from "./checkup";
 import { parseCloseRate, wordsToDigits } from "./checkup-math";
 import { businessWords } from "./business-words";
 
@@ -632,6 +632,8 @@ export interface CheckInAnswer {
   answer: string;
   /** Typed in their own words (not a tap answer) — only these can reveal a new problem. */
   typed?: boolean;
+  /** Nellovia judged it new trouble that matters more than the step (see /api/coach/checkin/turn). */
+  urgent?: boolean;
 }
 
 export interface CheckInRecord {
@@ -645,6 +647,22 @@ export interface CheckInRecord {
   verdict?: CheckInVerdict;
   /** The count they gave, in their words. */
   after?: string;
+  /** The whole check-in conversation — Nellovia's questions and replies and the owner's answers — so it can be read again. */
+  thread?: CheckInMessage[];
+}
+
+export interface CheckInMessage {
+  role: "ai" | "user";
+  text: string;
+}
+
+/** A conversation kept with its record: plain text only, and never so long it bloats the saved workspace. */
+export function keepThread(thread: CheckInMessage[] | undefined): CheckInMessage[] | undefined {
+  if (!thread?.length) return undefined;
+  return thread
+    .filter((m) => (m.role === "ai" || m.role === "user") && typeof m.text === "string" && m.text.trim())
+    .slice(-40)
+    .map((m) => ({ role: m.role, text: m.text.trim().slice(0, 800) }));
 }
 
 export type CheckInVerdict = "working" | "no-change" | "worse" | "not-tried" | "too-early" | "unclear";
@@ -912,6 +930,14 @@ export const NOT_TRIED_RE = /\bnot yet\b|\bno\b|\bnope\b|didn'?t|did not|haven'?
 export const SERIOUS_RE =
   /\b(exhausted|tired of|so tired|i'?m tired|burn(ed|t)? out|can'?t cope|cannot cope|can'?t go on|give up|giving up|hopeless|depress\w*|suicid\w*|kill myself|end it all|(close|closing|shut|shutting) (it all|everything|down|the (shop|business|place))|threat\w*|harass\w*|shaming|blackmail\w*|(messag|call|text|contact|disturb|bother|embarrass|insult|abus|disgrac)\w* (all )?(my|our) (contacts|family|friends|relatives|people|customers|neighbou?rs|colleagues))\b/i;
 
+/**
+ * New trouble said in their own words — staff leaving, wages paid late, complaints, a client
+ * lost, money owed. It changes the read more than any routine question could, so the check-in
+ * stops asking routine questions and answers it.
+ */
+export const NEWS_RE =
+  /\b(quit|quits|resign\w*|walked out|left (us|the (job|company|business))|(staff|cleaners?|workers?|people|employees?|someone|another \w+) (left|leaving|quit)|(paid|pay|paying) (the )?(wages?|salar\w*|staff)( a \w+)? late|wages? (were |was )?late|late (wages?|salar\w*)|complain\w*|lost (a |the |our |my |two |three |\d+ )?(clients?|customers?|contracts?)|cancel+ed (the |our |their )?(contract|order)|(owe|owing|arrears|overdue|penalt\w*)|(has|have|had)n'?t paid|(has|have) not paid|not (been )?paid|still (hasn'?t|has not|haven'?t) paid|(wages?|salar\w*|rent|tax|loan)\b[^.?!]{0,20}\bdue|can'?t (pay|afford)|cash (is )?(short|tight)|evict\w*|robbed|theft|stolen|broke down|in hospital)\b/i;
+
 /** A step measured by a yes/no question ("Did the supplier agree…?") is answered yes or no, not counted. */
 export function isYesNoMeasure(measure: string | undefined): boolean {
   return /^(did|has|have|is|are|was|were|will|can|could|do|does)\b/i.test((measure ?? "").trim());
@@ -1065,10 +1091,10 @@ export function nextCheckInQuestion(ctx: QuestionContext): CheckInQuestion | nul
     };
   }
 
-  // They told us something serious in their own words: no more routine questions now.
-  if (answers.some((a) => a.typed && SERIOUS_RE.test(a.answer))) return null;
+  // They told us something serious, or new trouble, in their own words: no more routine questions now.
+  if (answers.some((a) => a.urgent || (a.typed && (SERIOUS_RE.test(a.answer) || NEWS_RE.test(a.answer))))) return null;
   // Money trouble: the missing checkup answers are about winning customers — not now.
-  if (facts?.money) return null;
+  if (inMoneyTrouble(facts)) return null;
 
   // A few still-missing checkup answers, spread over time instead of asked all at once.
   const slotLimit = kind === "end" ? 2 : 1;
@@ -1108,6 +1134,7 @@ export function acknowledge(questionId: string, answer: string): string {
   }
   if (questionId === "changes") {
     if (NOTHING_CHANGED_RE.test(a)) return "Good — then the result is easier to read.";
+    if (NEWS_RE.test(a)) return "Thank you for telling me — that matters more than the numbers. I'll read it together with everything else you said.";
     return "Good to know — I'll keep that in mind when I read the result.";
   }
   if (questionId.startsWith("fact:")) {

@@ -13,7 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBizz, useFocusChallenge } from "@/lib/store";
-import { improveHelps, type ImprovedDiagnosis } from "@/lib/checkup";
+import { improveHelps, inMoneyTrouble, type ImprovedDiagnosis } from "@/lib/checkup";
 import { diagnosisBaseOf, diagnosisReturnRoute } from "@/lib/diagnosis-route";
 import type { ScreenProps } from "../view-types";
 
@@ -149,7 +149,7 @@ export default function ImproveDiagnosis(_props: ScreenProps) {
           <h1 className="text-xl font-bold tracking-tight">These counts wouldn&apos;t change your diagnosis</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             This step adds how many people asked and how many paid, for each way they found you. Your diagnosis is about{" "}
-            {facts.money ? "the money you owe and what comes in" : focus?.stage === "outside" ? "something outside sales" : "what happens after people buy"}, so those
+            {inMoneyTrouble(facts) ? "the money you owe and what comes in" : focus?.stage === "outside" ? "something outside sales" : "what happens after people buy"}, so those
             counts wouldn&apos;t sharpen it. If one of your numbers is wrong, correct it in Your numbers — anything worked out from it updates straight away.
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">

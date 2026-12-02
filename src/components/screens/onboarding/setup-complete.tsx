@@ -8,6 +8,7 @@ import React from "react";
 import { ArrowRight, CheckCircle2, FileSpreadsheet, PartyPopper, PenLine, Plug, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { checkupCoverage } from "@/lib/checkup";
 import { useBizz } from "@/lib/store";
 import type { ScreenProps } from "../view-types";
 import { openSampleBusiness, TrustRow } from "./parts";
@@ -35,7 +36,8 @@ export default function SetupComplete(_props: ScreenProps) {
     },
   ];
 
-  const coverage = Math.round(((facts ? 1 : 0) + (diagnosis ? 1 : 0)) / 2 * 100);
+  // The share of the key answers the checkup really has — not "checkup done = 100%".
+  const coverage = checkupCoverage(facts);
 
   return (
     <div className="mx-auto w-full max-w-2xl">
@@ -66,12 +68,15 @@ export default function SetupComplete(_props: ScreenProps) {
             <CheckCircle2 className="mt-0.5 size-4.5 shrink-0 text-brand-600" aria-hidden />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-medium">Checkup coverage</p>
-                <p className="text-sm font-semibold tnum">{coverage}%</p>
+                <p className="text-sm font-medium">Key answers from your checkup</p>
+                <p className="text-sm font-semibold tnum">
+                  {coverage.known} of {coverage.total}
+                </p>
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">
-                Based on what you have told us so far. Measured data — entered or connected — raises it further; nothing is
-                assumed in the meantime.
+                {coverage.known < coverage.total
+                  ? "Anything still missing makes parts of the diagnosis a best guess — you can add it any time in Your numbers or a check-in. Nothing is assumed in the meantime."
+                  : "Everything the first diagnosis needs came from your own answers. Figures from your records — entered or connected — make it sharper."}
               </p>
             </div>
           </li>

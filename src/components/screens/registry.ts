@@ -195,6 +195,7 @@ export const SCREENS: ScreenMeta[] = [
   { num: 125, id: "admin/ai-providers", route: "admin/ai-providers", name: "AI Provider Management", category: "Admin", group: "admin" },
   { num: 126, id: "admin/ai-gateway", route: "admin/ai-gateway", name: "AI Gateway Status", category: "Admin", group: "admin" },
   { num: 135, id: "admin/waitlist", route: "admin/waitlist", name: "Early-Access Waiting List", category: "Admin", group: "admin" },
+  { num: 136, id: "admin/calculators", route: "admin/calculators", name: "Calculator Review", category: "Admin", group: "admin" },
 ];
 
 export const SCREENS_WITH_MAP = SCREENS;

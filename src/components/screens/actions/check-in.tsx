@@ -25,6 +25,7 @@ import {
   type CheckInResult,
 } from "@/lib/coach";
 import { cn } from "@/lib/utils";
+import { getClientId, syncChat, workspaceKey } from "@/lib/chat-log";
 import type { ScreenProps } from "../view-types";
 
 interface Bubble {
@@ -54,14 +55,23 @@ export function CheckInScreen({ params }: ScreenProps) {
     if (target === undefined && coachStep) setTarget(nextCheckIn(coachStep.checkIns));
   }, [coachStep, target]);
   const kind = target?.checkIn.kind ?? "end";
+  // Opened before it is due (the owner had news to share): not "halfway" through anything yet.
+  const early = Boolean(target && new Date(target.checkIn.dueAt).getTime() - Date.now() > 12 * 3600 * 1000);
   const lastDraft = coachStep?.draftUses.length ? coachStep.draftUses[coachStep.draftUses.length - 1] : null;
 
   const [answers, setAnswers] = useState<CheckInAnswer[]>([]);
   const [question, setQuestion] = useState<CheckInQuestion | null>(null);
   const [thread, setThread] = useState<Bubble[]>([]);
+  // The conversation as it stands, for saving it when the check-in ends.
+  const threadRef = useRef<Bubble[]>([]);
+  useEffect(() => {
+    threadRef.current = thread;
+  }, [thread]);
   const [phase, setPhase] = useState<"asking" | "reading" | "done" | "failed">("asking");
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [input, setInput] = useState("");
+  // Waiting for Nellovia's reply to the last answer.
+  const [thinking, setThinking] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -75,9 +85,9 @@ export function CheckInScreen({ params }: ScreenProps) {
     started.current = true;
     const q = nextCheckInQuestion({ step: coachStep.step, kind, facts, lastDraft, answers: [] });
     const opener =
-      kind === "end"
+      kind === "end" && !early
         ? `Hi ${firstName} — that's the ${coachStep.step.days} days done on “${coachStep.step.title}”. A few quick taps and I'll tell you what it showed.`
-        : `Hi ${firstName} — quick check-in, day ${day} of ${coachStep.step.days}. Just a few taps.`;
+        : `Hi ${firstName} — quick check-in, day ${day} of ${coachStep.step.days}. Tell me how it's going, and anything new in the business.`;
     setThread([{ role: "ai", text: opener }, ...(q ? [{ role: "ai" as const, text: q.text, why: q.why }] : [])]);
     setQuestion(q);
   }, [coachStep, target]);
@@ -116,7 +126,23 @@ export function CheckInScreen({ params }: ScreenProps) {
       });
       const data = (await res.json()) as { ok?: boolean; result?: CheckInResult };
       if (!data.ok || !data.result) throw new Error("no result");
-      completeCheckIn({ stepId: coachStep.id, checkInId: target.checkIn.id, answers: all, result: data.result });
+      // The whole conversation is kept: the owner can read it again, and later answers can refer to it.
+      const conversation = [...threadRef.current, { role: "ai" as const, text: data.result.reply }].map((b) => ({ role: b.role, text: b.text }));
+      completeCheckIn({ stepId: coachStep.id, checkInId: target.checkIn.id, answers: all, result: data.result, thread: conversation });
+      const startedAt = new Date(Date.now() - 60_000).toISOString();
+      syncChat({
+        id: `checkin_${target.checkIn.id}`,
+        chatType: "checkin",
+        screen: "check-in",
+        clientId: getClientId(),
+        workspaceId: workspaceKey(userWorkspace?.name),
+        workspaceName: userWorkspace?.name,
+        country: userWorkspace?.country,
+        phase: "done",
+        meta: { step: coachStep.step.title, kind, day, verdict: data.result.verdict, learned: data.result.learned },
+        startedAt,
+        messages: conversation.map((m, i) => ({ seq: i, role: m.role, text: m.text, at: new Date().toISOString() })),
+      });
       setResult(data.result);
       setThread((t) => [...t, { role: "ai", text: data.result!.reply }]);
       setPhase("done");
@@ -125,18 +151,75 @@ export function CheckInScreen({ params }: ScreenProps) {
     }
   }
 
+  /** At most two questions of its own per check-in, about what the owner just said. */
+  const MAX_FOLLOW_UPS = 2;
+
+  /**
+   * Nellovia's reply to what they just said (and, when it matters, one question about it).
+   * null when the AI can't answer in time — the check-in then goes on with its plain reply.
+   */
+  async function replyTo(all: CheckInAnswer[]): Promise<{ reply: string; followUp: string | null; urgent: boolean } | null> {
+    if (!coachStep) return null;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const res = await fetch("/api/coach/checkin/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctl.signal,
+        body: JSON.stringify({
+          workspaceName: userWorkspace?.name ?? "Your business",
+          currency: userWorkspace?.currency,
+          facts: facts ? { whatTheySell: facts.whatTheySell, customers: facts.customers, bottleneck: facts.bottleneck } : null,
+          challenge: challenge ? { title: challenge.title } : null,
+          step: coachStep.step,
+          baseline: coachStep.baseline,
+          kind,
+          day,
+          answers: all,
+          followUpsLeft: MAX_FOLLOW_UPS - all.filter((x) => x.id.startsWith("followup:")).length,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reply?: string; followUp?: string | null; urgent?: boolean };
+      return res.ok && data.ok && data.reply ? { reply: data.reply, followUp: data.followUp ?? null, urgent: data.urgent === true } : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function answer(text: string, typed = false) {
     const a = text.trim();
-    if (!a || !question || phase !== "asking" || !coachStep) return;
+    if (!a || !question || phase !== "asking" || !coachStep || thinking) return;
     setInput("");
     // Typed answers are the owner's own words — only those can reveal a new problem.
-    const all = [...answers, { id: question.id, question: question.text, answer: a, ...(typed ? { typed: true } : {}) }];
+    const asked = question;
+    let all: CheckInAnswer[] = [...answers, { id: asked.id, question: asked.text, answer: a, ...(typed ? { typed: true } : {}) }];
     setAnswers(all);
-    const ack = acknowledge(question.id, a);
-    const next = nextCheckInQuestion({ step: coachStep.step, kind, facts, lastDraft, answers: all });
-    setThread((t) => [...t, { role: "user", text: a }, ...(next ? [{ role: "ai" as const, text: `${ack} ${next.text}`, why: next.why }] : [{ role: "ai" as const, text: ack }])]);
-    setQuestion(next);
-    if (!next) void finish(all);
+    setThread((t) => [...t, { role: "user", text: a }]);
+    setThinking(true);
+    void (async () => {
+      const turn = await replyTo(all);
+      setThinking(false);
+      // New trouble that matters more than the step: no routine questions after it, and it isn't repeated.
+      if (turn?.urgent) {
+        all = all.map((x, i) => (i === all.length - 1 ? { ...x, urgent: true } : x));
+        setAnswers(all);
+      }
+      // Something they said needs one more question before the planned ones go on.
+      if (turn?.followUp) {
+        const n = all.filter((x) => x.id.startsWith("followup:")).length + 1;
+        setThread((t) => [...t, { role: "ai", text: `${turn.reply} ${turn.followUp}` }]);
+        setQuestion({ id: `followup:${n}`, text: turn.followUp, choices: ["Not sure", "Rather not say"], placeholder: "Your answer…" });
+        return;
+      }
+      const ack = turn?.reply ?? acknowledge(asked.id, a);
+      const next = nextCheckInQuestion({ step: coachStep.step, kind, facts, lastDraft, answers: all });
+      setThread((t) => [...t, ...(next ? [{ role: "ai" as const, text: `${ack} ${next.text}`, why: next.why }] : [{ role: "ai" as const, text: ack }])]);
+      setQuestion(next);
+      if (!next) void finish(all);
+    })();
   }
 
   /* ---------- Missing / finished ---------- */
@@ -196,7 +279,7 @@ export function CheckInScreen({ params }: ScreenProps) {
         <div className="border-b border-slate-100 bg-gradient-to-br from-brand-50 via-white to-white px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">
-              {kind === "end" ? "End-of-step check-in" : kind === "mid" ? "Halfway check-in" : "Weekly check-in"}
+              {early ? "Check-in" : kind === "end" ? "End-of-step check-in" : kind === "mid" ? "Halfway check-in" : "Weekly check-in"}
             </span>
             <StepKindPill step={coachStep.step} />
           </div>
@@ -230,6 +313,14 @@ export function CheckInScreen({ params }: ScreenProps) {
               </div>
             ),
           )}
+          {thinking ? (
+            <div className="flex items-center gap-2.5 text-sm text-slate-500" role="status">
+              <span className="flex size-7 items-center justify-center rounded-full bg-brand-600 text-white">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              </span>
+              Thinking about what you said…
+            </div>
+          ) : null}
           {phase === "reading" ? (
             <div className="flex items-center gap-2.5 text-sm text-slate-500" role="status">
               <span className="flex size-7 items-center justify-center rounded-full bg-brand-600 text-white">
@@ -249,7 +340,7 @@ export function CheckInScreen({ params }: ScreenProps) {
         </div>
 
         {/* Composer */}
-        {phase === "asking" && question ? (
+        {phase === "asking" && question && !thinking ? (
           <div className="sticky bottom-0 border-t border-slate-100 bg-white/95 px-4 py-4 backdrop-blur sm:px-6">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Tap an answer — or type your own</p>
             <div className="flex flex-wrap gap-2">

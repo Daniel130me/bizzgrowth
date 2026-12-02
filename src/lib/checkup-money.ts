@@ -8,6 +8,23 @@
 import type { MoneyFacts, MoneyPeriod, MoneyUpdates } from "./checkup";
 import { amountFromOwner } from "./checkup-turn";
 import { foreignCurrency, formatMoney, formatMoneyRange, parseAmount, wordsToDigits, type Range } from "./checkup-math";
+import { rateCostLines } from "./rate-math";
+
+/** "about 3–4 months", or weeks when it is under two months. */
+function lastsFor(lowMonths: number, highMonths: number): string {
+  if (highMonths < 2) {
+    const a = Math.max(1, Math.round((lowMonths * 52) / 12));
+    const b = Math.max(1, Math.round((highMonths * 52) / 12));
+    return a === b ? `about ${a} week${a === 1 ? "" : "s"}` : `about ${a}–${b} weeks`;
+  }
+  const b = Math.round(highMonths * 10) / 10;
+  if (lowMonths < 2) {
+    const w = Math.max(1, Math.round((lowMonths * 52) / 12));
+    return `about ${w} week${w === 1 ? "" : "s"} to ${b} months`;
+  }
+  const a = Math.round(lowMonths * 10) / 10;
+  return a === b ? `about ${a} months` : `about ${a}–${b} months`;
+}
 
 /**
  * The owner has a payment they can't cover, or owes money that is due: rent,
@@ -91,6 +108,11 @@ export function daysToFirstDue(money: MoneyFacts | null | undefined): number | n
     if (n !== null && n > 0 && (first === null || n < first)) first = n;
   }
   return first;
+}
+
+/** Something they owe is still to be paid (not only the money basics, and not all settled). */
+export function unpaidDue(money: MoneyFacts | null | undefined): boolean {
+  return Boolean(money?.due.some((d) => d.status !== "paid"));
 }
 
 /** A step's check-in falls before the first payment it is meant to help with, not after it. */
@@ -228,6 +250,11 @@ export function moneyLinesForPrompt(given: MoneyFacts | null | undefined, cur: s
       const left = { low: monthlyIn.low - total.high, high: monthlyIn.high - total.low };
       if (left.high < 0) {
         lines.push(`So on their own figures the business loses about ${formatMoneyRange({ low: -left.high, high: -left.low }, cur)} a month before the payments above — sales don't cover the running costs.`);
+        // How long the cash in hand lasts at that loss (the cash-runway sum, done in code).
+        const cashNow = parseAmount(money.cashNow);
+        if (cashNow && cashNow.high > 0) {
+          lines.push(`At that rate the cash they have now (${formatMoneyRange(cashNow, cur)}) lasts ${lastsFor(cashNow.low / -left.low, cashNow.high / -left.high)}, before any of the payments above.`);
+        }
       } else if (left.low < 0) {
         lines.push(`So on their own figures the business is somewhere between losing ${formatMoney(-left.low, cur)} and keeping ${formatMoney(left.high, cur)} a month before the payments above — at best close to breaking even.`);
       } else {
@@ -240,6 +267,11 @@ export function moneyLinesForPrompt(given: MoneyFacts | null | undefined, cur: s
         lines.push(`Their biggest cost, ${biggest.what.toLowerCase()}, is about ${lo === hi ? `${lo}%` : `${lo}%–${hi}%`} of the money coming in.`);
       }
     }
+  }
+
+  // What borrowing to cover it would cost, when their plan names a rate ("a loan at 10% a month").
+  if (money.coverPlan) {
+    for (const l of rateCostLines(money.coverPlan, cur)) lines.push(`Their plan to cover it (${money.coverPlan.trim().slice(0, 80)}): ${l}`);
   }
 
   // A monthly figure they stated that their own daily or weekly figures don't add up to.

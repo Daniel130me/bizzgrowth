@@ -312,7 +312,7 @@ export async function matchTask(input: {
 
   let aiPayload: AiMatchPayload | null = null;
   try {
-    const raw = await completeText(system, user, { maxTokens: 1600, profile: "quality" });
+    const raw = await completeText(system, user, { maxTokens: 1600, profile: "quality", trace: { name: "specialist-match" } });
     if (raw) {
       const start = raw.indexOf("{");
       const end = raw.lastIndexOf("}");

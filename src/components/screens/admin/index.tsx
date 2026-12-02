@@ -16,6 +16,7 @@ import { SpecialistApplications } from "./specialists";
 import { AiProviderManagement } from "./ai-providers";
 import { AiGatewaySettings } from "../settings/ai-gateway";
 import { WaitlistAdmin } from "./waitlist";
+import { CalculatorReview } from "./calculators";
 
 export const views: ViewMap = {
   admin: AdminDashboard,
@@ -32,4 +33,5 @@ export const views: ViewMap = {
   "admin/specialists": SpecialistApplications,
   "admin/ai-providers": AiProviderManagement,
   "admin/waitlist": WaitlistAdmin,
+  "admin/calculators": CalculatorReview,
 };

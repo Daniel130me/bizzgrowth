@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     const result = await completeTextDetailed(
       "You are a connectivity probe. Reply with exactly one word: OK",
       "Ping. Reply with exactly one word: OK",
-      { maxTokens: 20 },
+      { maxTokens: 20, trace: { name: "gateway-live-test" } },
     );
     if (result.text === null) {
       return NextResponse.json(

@@ -60,6 +60,8 @@ const TEXT_SLOT_KEYS = [
   "pricesChanged",
   "platformFees",
   "owedFlex",
+  "gettingPaid",
+  "deliveryTrouble",
 ] as const satisfies readonly SlotKey[];
 
 /** Hard cap on owner replies — generous, because depth beats speed for the diagnosis. */
@@ -102,6 +104,8 @@ const ANSWER_CHIPS: Record<SlotKey, string[]> = {
   pricesChanged: ["Raised them this year", "Over a year ago", "Never changed them", "Not sure"],
   platformFees: ["Yes, they take a cut", "No fees", "Not sure"],
   owedFlex: ["Yes, they've agreed before", "Never asked them", "They said no before", "Not sure"],
+  gettingPaid: ["Most pay on time", "Some take weeks or months", "One customer is most of my money", "Not sure"],
+  deliveryTrouble: ["Staff keep leaving", "Too much work for the team", "Wages are sometimes late", "Not sure"],
 };
 
 /** Smaller ranges for currencies whose typical job is not in the hundreds of thousands. */
@@ -271,6 +275,7 @@ const QUESTION_VARIANTS: Record<SlotKey, string[]> = {
     "How much do you have to pay, and by what date?",
   ],
   otherDebts: [
+    "Does the business owe anything right now — a loan, a supplier, wages, tax or a bill? Roughly how much, and when is it due? \"Nothing\" is a fine answer.",
     "Is anything else due or owed in the next few weeks — a loan repayment, a supplier, wages, tax or a bill? How much, and when? This is how I see the whole week, not just one bill.",
     "Do you owe anyone else money right now, or have another payment coming soon?",
   ],
@@ -281,6 +286,7 @@ const QUESTION_VARIANTS: Record<SlotKey, string[]> = {
   moneyInOut: [
     "In a normal day or week, roughly how much comes in from sales — and what are your main costs each month (stock, staff, power or fuel)? This shows whether the business covers its costs.",
     "What does a normal week bring in, and what are the biggest things you pay for each month?",
+    "In a normal month — not your best one — roughly what comes in, and what are the main things you pay for? This shows what is really left over.",
   ],
   coverPlan: [
     "How were you planning to cover the rest of it? Even a rough idea helps me check it's a safe way to do it.",
@@ -297,6 +303,14 @@ const QUESTION_VARIANTS: Record<SlotKey, string[]> = {
   owedFlex: [
     "Has whoever you owe ever agreed to part payment or a payment plan before? That tells me how to ask them.",
     "Have they let you pay in parts before?",
+  ],
+  gettingPaid: [
+    "Do your customers usually pay you on time, or do some take weeks or months — and is any one customer a big part of your money?",
+    "How long do customers usually take to pay you, and does one of them bring in most of your money?",
+  ],
+  deliveryTrouble: [
+    "You mentioned work slipping or people leaving — what usually causes it, and are wages ever paid late? This often matters more than finding new customers.",
+    "What's behind the missed work or people leaving — too much work, pay, or something else?",
   ],
 };
 const SYSTEM = `You are Nellovia, an AI business consultant inside the Nellovia app — experienced and friendly — having a SHORT first conversation (the business checkup) with a small-business owner. Many owners are in Nigeria and many have NO website or online presence. Warm, sharp, efficient, genuinely listening. You never sound like a survey, a form or a script.
@@ -321,6 +335,16 @@ WHAT EACH SLOT MEANS
   - repeat: whether past customers come back or order again, or it is mostly one-off work (key when orders come in waves).
   When useful, say in a few words why you're asking ("This tells me whether the price or the timing is the real issue.").
 - goal, location, changes and the trend slots (enquiries, customers, revenue) are optional — only when they come up naturally.
+- THE MONEY BASICS — asked of EVERY owner, whatever they came in asking for, because a growth plan built on a business that doesn't cover its costs, owes tax or waits months to be paid makes things worse:
+  - moneyInOut: roughly what comes in from sales in a NORMAL month (not their best one), and the main running costs (staff, stock, rent, fuel or power).
+  - otherDebts: whether anything is owed or overdue right now — a loan, a supplier, wages, tax, a bill — how much and when. "Nothing" is a full answer.
+  - gettingPaid (when the prompt lists it): whether customers pay on time or some take weeks or months, and whether one customer brings in a big part of the money.
+  - pricesChanged (when the prompt lists it): when they last changed prices, and whether costs went up since.
+  Ask them plainly and briefly, say a rough figure is fine, and never judge the answer.
+- DIGGING WHERE IT HURTS (only when the prompt lists them — their answers revealed trouble):
+  - deliveryTrouble: what is behind work being missed, staff leaving or complaints, and whether wages are ever paid late.
+  - cashNow: roughly how much cash the business has today to run on (asked when customers pay late or one customer is most of the money).
+  These come before the remaining questions about winning customers.
 - MONEY TROUBLE (only when the prompt says MONEY FIRST — the owner has a payment they can't cover):
   - moneyDue: the payment they named — what, how much, when it is due (often already in their first message: record it).
   - otherDebts: anything ELSE owed or due in the next few weeks (a loan repayment, a supplier, wages, tax, a bill) — how much and when. "Nothing else" is a full answer. Always ask it, even when the first payment is clear: people rarely mention every debt up front.
@@ -382,7 +406,7 @@ OUTPUT — return ONLY valid JSON, no markdown:
     "changes": ["full updated list"],
     "bottleneck": "...", "closeRate": "X out of Y", "followUp": "...", "jobValue": "...", "monthlyEnquiries": "...",
     "pricePresentation": "...", "lostReason": "...", "proof": "...", "capacity": "...", "repeat": "...", "ownerTheory": "...",
-    "moneyDue": "...", "otherDebts": "...", "cashNow": "...", "moneyInOut": "...", "coverPlan": "...", "pricesChanged": "...", "platformFees": "...", "owedFlex": "..."
+    "moneyDue": "...", "otherDebts": "...", "cashNow": "...", "moneyInOut": "...", "coverPlan": "...", "pricesChanged": "...", "platformFees": "...", "owedFlex": "...", "gettingPaid": "...", "deliveryTrouble": "..."
   },
   "learnedChips": ["up to 3 short plain labels <= 46 chars for what you understood THIS turn, in the form 'Sells: <what they sell>', 'How many pay: <X out of Y>', 'Typical job: <range>' (say 'Typical order' for goods). Never 'Close rate'. Prefix 'Updated:' ONLY when correcting something"],
   "nextSlot": "the ONE missing slot your question goes after, or \\"none\\" when wrapping up",
@@ -451,6 +475,8 @@ function sanitizeSlots(input: Partial<CheckupSlots> | undefined): CheckupSlots {
     moneyInOut: str(input.moneyInOut, 300),
     coverPlan: str(input.coverPlan, 200),
     pricesChanged: str(input.pricesChanged, 160),
+    gettingPaid: str(input.gettingPaid, 200),
+    deliveryTrouble: str(input.deliveryTrouble, 220),
     platformFees: str(input.platformFees, 160),
     owedFlex: str(input.owedFlex, 160),
     money: input.money === true ? true : undefined,
@@ -512,6 +538,11 @@ function missingRequired(slots: CheckupSlots): SlotKey[] {
   return missing;
 }
 
+/** Every question this owner may be asked: required plus the follow-ups their answers call for. */
+function askableSlots(slots: CheckupSlots): SlotKey[] {
+  return [...requiredSlotsFor(slots), ...depthSlotsFor(slots)];
+}
+
 /**
  * Everything still to ask before wrapping: the required slots first; once
  * those are known, the depth follow-ups that fit what the owner finds hard.
@@ -558,6 +589,8 @@ function deriveLearnedChips(updates: Partial<CheckupSlots>): string[] {
   push("Prices last changed", updates.pricesChanged);
   push("Fees taken", updates.platformFees);
   push("Payment plans before", updates.owedFlex);
+  push("Getting paid", updates.gettingPaid);
+  push("Behind the missed work", updates.deliveryTrouble);
   (updates.otherChallenges ?? []).slice(0, 3).forEach((c) => chips.push(shorten(`Also: ${c}`, 46)));
   (updates.channels ?? []).slice(0, 2).forEach((c) => chips.push(shorten(`Found via: ${c}`, 46)));
   (updates.changes ?? []).slice(0, 2).forEach((c) => chips.push(shorten(`Change: ${c}`, 46)));
@@ -577,6 +610,8 @@ const CHIP_LABELS: [RegExp, string][] = [
   [/^(platform ?fees|fees taken|fees|commission)\b/i, "Fees taken"],
   [/^(cover ?plan|your plan|plan to cover)\b/i, "Your plan"],
   [/^(owed ?flex|payment plans? before)\b/i, "Payment plans before"],
+  [/^(getting ?paid|how customers pay|paid on time)\b/i, "Getting paid"],
+  [/^(delivery ?trouble|behind the missed work|missed work)\b/i, "Behind the missed work"],
   [/^(other ?challenges?|also holding( you)? back|anything else|other problems?|also)\b/i, "Also"],
   [/^(owner ?theory|your view|your theory|you think|cause)\b/i, "Your view"],
   [/^(repeat|customers coming back|come back)\b/i, "Customers coming back"],
@@ -618,6 +653,8 @@ const LABEL_SLOT: Record<string, SlotKey> = {
   "Prices last changed": "pricesChanged",
   "Fees taken": "platformFees",
   "Payment plans before": "owedFlex",
+  "Getting paid": "gettingPaid",
+  "Behind the missed work": "deliveryTrouble",
   Also: "otherChallenges",
   "Found via": "channels",
   Sells: "sells",
@@ -671,6 +708,8 @@ const DEPTH_EVIDENCE: Partial<Record<SlotKey, RegExp>> = {
   platformFees: /%|percent|commission|fee|cut|charge|take|nothing|no\b|free/i,
   owedFlex: /yes|no\b|before|agree|accept|half|part|instal|plan|never|ask/i,
   otherDebts: /owe|owing|loan|debt|supplier|wage|salar|tax|bill|due|repay|nothing|no\b|none|just (that|the)/i,
+  gettingPaid: /pay|paid|late|on time|days|weeks?|months?|slow|invoice|owe|most|biggest|one (client|customer)|half|%|percent|yes|no\b/i,
+  deliveryTrouble: /staff|left|leav|quit|wage|salar|pay|late|work|busy|too much|complain|miss|train|manage|sick|transport|no\b|yes/i,
 };
 
 /** The close — never pastes the owner's raw words back (typos and all). */
@@ -710,7 +749,13 @@ function snippet(text: string, cap = 120): string {
 }
 
 const FRUSTRATION_RE = /(just|already)\s+(said|answered|told)|as i said|i said (this )?already|you (keep|still) ask|same question|asking (me )?again|repeat(ed)?/i;
-const DODGE_RE = /rather not|prefer not|skip|don't know|do not know|no idea|not sure|private|confidential/i;
+// "Not sure" in the ways owners say it — English, Swahili and Sheng, Pidgin, Yoruba, Hausa, Igbo, and text-speak.
+const DODGE_RE = /rather not|prefer not|skip|don'?t know|do not know|no idea|not sure|private|confidential|\b(idk|dunno|no clue)\b|\b(siijui|sijui|sijajua|sina uhakika)\b|\bi no (know|sabi)\b|\bmi o mo\b|\bban sani\b|\bamaghi\b/i;
+
+/** The owner said they don't know or won't say — a short reply, so "I don't know how to price" in a longer answer is not one. */
+function dodgedQuestion(text: string, read: ChatRead): boolean {
+  return read === "dodge" || (DODGE_RE.test(text) && text.trim().length <= 80);
+}
 const GREETING_RE = /^(hi|hello|hey|good (morning|afternoon|evening))[\s.,!]*$/i;
 const ACKS = ["Thanks, that helps.", "Good to know.", "That's useful.", "Got it.", "Thanks for that."];
 
@@ -724,7 +769,9 @@ const SKIP_COST: Partial<Record<SlotKey, string>> = {
   ownerTheory: "That's fine — I'll lean on your other answers instead.",
   cashNow: "That's okay — without a rough figure I can't size this week's gap, so I'll go on what's due.",
   moneyInOut: "No problem — without rough figures for money in and out I can't tell whether the business covers its costs, so I'll say what that would show.",
-  otherDebts: "That's fine — I'll plan around the payment you named, but anything else due soon could change what comes first.",
+  otherDebts: "That's fine — I'll plan around what you've told me, but anything owed or due soon could change what comes first.",
+  gettingPaid: "No problem — if it helps, check your last few invoices for how long each took to be paid; that shows whether cash is waiting with customers.",
+  deliveryTrouble: "That's okay — a simple note of each missed job and why, for a week or two, usually shows the cause quickly.",
 };
 
 /** Channels the owner named, harvested conservatively from their own words. */
@@ -917,7 +964,7 @@ function fallbackTurn(body: {
   const learnedChips = deriveLearnedChips({ ...textUpdates, ...(otherUpdate ? { otherChallenges: otherUpdate } : {}) });
 
   // The last question went unanswered and has used its asks — accept the gap.
-  if (slots.pending && !isResolved(merged, slots.pending) && (askCounts[slots.pending] ?? 0) >= ASK_CAP[slots.pending]) {
+  if (slots.pending && !isResolved(merged, slots.pending) && ((askCounts[slots.pending] ?? 0) >= ASK_CAP[slots.pending] || dodgedQuestion(lastUser, "other"))) {
     declineSlot(merged, slots.pending);
   }
 
@@ -1010,8 +1057,9 @@ export async function POST(request: NextRequest) {
       if (key === "otherChallenges" && !isResolved(slots, "bottleneck")) return "- otherChallenges: not yet (asked once, after the main problem)";
       const asked = askCounts[key] ?? 0;
       const required = requiredSlotsFor(slots).includes(key);
-      // Money questions are only for owners in money trouble — never shown otherwise.
-      if (!slots.money && (MONEY_SLOTS as string[]).includes(key)) return "";
+      // Money-trouble questions are only for owners in money trouble — the money basics
+      // (and the follow-ups this owner's answers call for) are asked of everyone.
+      if (!slots.money && (MONEY_SLOTS as string[]).includes(key) && !askableSlots(slots).includes(key)) return "";
       const tag = required ? "REQUIRED" : "optional";
       return `- ${key}: MISSING, ${tag}, asked ${asked}/${ASK_CAP[key]}${asked >= ASK_CAP[key] ? " (off-limits)" : ""}${required || (MONEY_SLOTS as string[]).includes(key) ? ` — ${SLOT_LABELS[key]}` : ""}`;
     })
@@ -1057,7 +1105,7 @@ export async function POST(request: NextRequest) {
       transcript.map((t) => `${t.role === "ai" ? "NELLOVIA" : "OWNER"}: ${t.text}`).join("\n"),
     ].join("\n");
 
-    const raw = await completeText(SYSTEM, userPrompt, { maxTokens: 700, profile: "fast" });
+    const raw = await completeText(SYSTEM, userPrompt, { maxTokens: 700, profile: "fast", trace: guard.trace });
     if (!raw) {
       // Model unreachable after retries — honest degraded turn, state intact.
       const fb = fallbackTurn({ phase, slots, askCounts, lastUser, transcript, cur });
@@ -1110,7 +1158,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Follow-up answers the owner never gave are dropped (no invented "Yes").
-    for (const key of ["capacity", "proof", "lostReason", "pricePresentation", "repeat", "pricesChanged", "platformFees", "owedFlex", "otherDebts"] as const) {
+    for (const key of ["capacity", "proof", "lostReason", "pricePresentation", "repeat", "pricesChanged", "platformFees", "owedFlex", "otherDebts", "gettingPaid", "deliveryTrouble"] as const) {
       const evidence = DEPTH_EVIDENCE[key];
       if (updates[key] && key !== slots.pending && evidence && !evidence.test(lastUser)) updates[key] = undefined;
     }
@@ -1144,8 +1192,8 @@ export async function POST(request: NextRequest) {
     // A sales figure on its own (often a claim in passing) doesn't answer "money in and out":
     // the costs are what show whether the business covers itself, so it still gets asked.
     if (updates.moneyInOut && !speaksOfCosts(updates.moneyInOut)) updates.moneyInOut = undefined;
-    // Money questions belong to owners in money trouble only.
-    if (!slots.money) for (const key of MONEY_SLOTS) (updates as unknown as Record<string, unknown>)[key] = undefined;
+    // Money-trouble answers belong to owners in money trouble; the money basics belong to everyone.
+    if (!slots.money) for (const key of MONEY_SLOTS) if (!askableSlots(slots).includes(key)) (updates as unknown as Record<string, unknown>)[key] = undefined;
 
     // The owner answered the question we asked, but the model recorded nothing:
     // keep their answer (lightly cleaned) against that question.
@@ -1185,8 +1233,14 @@ export async function POST(request: NextRequest) {
     // The question the owner just replied to went unanswered and has used all
     // its asks — accept the gap now. (Never at the moment of asking, and never
     // while the owner is correcting us.)
+    // "Not sure" / "skip" is a real answer too: that question is not asked again.
     const prevPending = slots.pending;
-    if (prevPending && read !== "correction" && !isResolved(merged, prevPending) && (askCounts[prevPending] ?? 0) >= ASK_CAP[prevPending]) {
+    if (
+      prevPending &&
+      read !== "correction" &&
+      !isResolved(merged, prevPending) &&
+      ((askCounts[prevPending] ?? 0) >= ASK_CAP[prevPending] || dodgedQuestion(lastUser, read))
+    ) {
       declineSlot(merged, prevPending);
     }
 

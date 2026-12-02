@@ -4,7 +4,7 @@
 // comes back to where they stopped, and (b) sent to POST /api/chats so the team
 // can review conversations later (stored in Neon: ChatConversation/ChatMessage).
 
-export type ChatType = "onboarding-checkup" | "ask";
+export type ChatType = "onboarding-checkup" | "ask" | "checkin";
 
 export interface ChatLogMessage {
   seq: number; // 0-based order in the conversation

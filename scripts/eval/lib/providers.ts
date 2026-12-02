@@ -8,7 +8,7 @@
 import { createDecipheriv } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
-import { providerRequestOptions } from "@/lib/ai-gateway-request";
+import { chatCompletionsUrl, providerRequestOptions } from "@/lib/ai-gateway-request";
 import type { ManagedAiProviderId } from "@/lib/ai-provider-config";
 
 /** Copied from PROVIDER_DEFS in src/lib/ai-gateway.ts (labels, endpoints, env names). */
@@ -21,7 +21,28 @@ export const PROVIDERS: { id: ManagedAiProviderId; label: string; baseUrl: strin
   { id: "gemini", label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", envKeys: "GEMINI_API_KEY", envModel: "GEMINI_MODEL", defaultModel: "gemini-2.0-flash" },
   { id: "cerebras", label: "Cerebras", baseUrl: "https://api.cerebras.ai/v1/chat/completions", envKeys: "CEREBRAS_API_KEY", envModel: "CEREBRAS_MODEL", defaultModel: "gpt-oss-120b" },
   { id: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1/chat/completions", envKeys: "MISTRAL_API_KEY", envModel: "MISTRAL_MODEL", defaultModel: "mistral-medium-latest" },
+  // The owner's own model: its address comes from .env, like the gateway reads it.
+  { id: "node71", label: "node71 AI", baseUrl: chatCompletionsUrl(nextEnvValue("NODE71_BASE_URL")) ?? "", envKeys: "NODE71_API_KEY", envModel: "NODE71_MODEL", defaultModel: "nellovia-qwen-27b" },
 ];
+
+/**
+ * The order the gateway really uses: the admin-saved order with every provider it leaves out
+ * appended, as normalizeAiProviderOrder() does in src/lib/ai-provider-config.ts.
+ */
+export function effectiveOrder(adminOrder: string[] | null | undefined): string[] {
+  const out: string[] = [];
+  for (const id of [...(adminOrder ?? []), ...PROVIDERS.map((p) => p.id)]) {
+    const clean = id.trim().toLowerCase();
+    if (PROVIDERS.some((p) => p.id === clean) && !out.includes(clean)) out.push(clean);
+  }
+  return out;
+}
+
+/** The provider id behind a gateway route label ("OpenAI", "z.ai · zai#3", "node71 AI"). */
+export function providerIdForRoute(routeLabel: string | null | undefined): string | null {
+  const label = (routeLabel ?? "").split(" · ")[0].trim();
+  return PROVIDERS.find((p) => p.label === label)?.id ?? null;
+}
 
 interface ProviderRow {
   provider: string;
@@ -101,6 +122,8 @@ export async function providerSnapshot(): Promise<Record<string, unknown>> {
     return {
       takenAt: new Date().toISOString(),
       adminOrder: orderRow?.model ? orderRow.model.split(",").map((s) => s.trim()) : null,
+      // What the gateway actually tries, in order (the saved order plus anything it leaves out).
+      effectiveOrder: effectiveOrder(orderRow?.model ? orderRow.model.split(",") : null),
       adminOrderSavedAt: orderRow?.updatedAt ?? null,
       envOrder: process.env.AI_GATEWAY_ORDER ?? null,
       providers: PROVIDERS.map((p) => {

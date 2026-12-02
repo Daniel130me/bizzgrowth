@@ -44,6 +44,8 @@ export function classifyQuestion(reply: string): SlotKey | null {
     [/(what|why) do you think|behind (that|this|it|the)|what('s| is) causing|any (idea|hunch|theory)|reason (for|behind) (that|this|it)|something else you've noticed/, "ownerTheory"],
     // Money trouble — read before the questions about price, cost and "how much".
     [/anything else (you )?(owe|due|to pay)|else (is )?(due|owed)|owe anyone|(other|any) (debts?|loans?|payments? (due|coming))|another (loan|payment)|borrowed/, "otherDebts"],
+    [/(what|why)[^?]*(missed (work|jobs?|cleans?)|people leaving|staff (leaving|left|quit))|wages[^?]*(ever )?(paid )?late/, "deliveryTrouble"],
+    [/pay(s)? (you )?on time|take (weeks|months) to pay|how long do (your )?(customers|clients|they) (usually )?take to pay|one (customer|client)\b[^?]*\b(most|big part|biggest)/, "gettingPaid"],
     [/how much (cash|money)\b[^?]*\b(have|got|on hand|in hand|in the bank|right now|today)|cash (do you have|on hand|in hand)/, "cashNow"],
     [/(normal|typical|usual|good|bad) (day|week)\b|comes? in (from sales|each|a )|takings|money (comes in|coming in|in and out)|main (running )?costs|biggest (costs|things you pay)/, "moneyInOut"],
     [/(last )?(change|changed|raise|raised|increase|increased) (your )?prices|prices (stayed|been) the same|prices? last/, "pricesChanged"],

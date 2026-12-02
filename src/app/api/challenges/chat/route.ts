@@ -211,7 +211,7 @@ export async function POST(request: NextRequest) {
       "THE CHAT SO FAR:",
       transcript.map((t) => `${t.role === "ai" ? "NELLOVIA" : "OWNER"}: ${t.text}`).join("\n"),
     ].join("\n");
-    const raw = await completeText(SYSTEM, prompt, { maxTokens: 450, profile: "fast" });
+    const raw = await completeText(SYSTEM, prompt, { maxTokens: 450, profile: "fast", trace: guard.trace });
     model = raw ? extractJson(raw) : null;
   } catch (error) {
     console.error("[api/challenges/chat] error:", error);

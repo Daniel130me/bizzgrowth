@@ -49,7 +49,7 @@ HOW TO READ IT
 - If it is working: say so warmly, suggest keeping it as a habit, and give the next step.
 - If nothing changed: that is useful — it rules something out. Say what it rules out and where that points next (e.g. "That ruled out slow replies — let's look at pricing next.").
 - Half-way check-ins: encourage them, offer at most one small tweak, and keep going.
-- If, in their own typed words, they mention a NEW problem holding the business back that is not on THEIR CHALLENGES list (a worker left, costs jumped, customers complaining about something new), set "newChallenge" — in their words, with its stage, and "sameAs" = the id of a listed challenge only if it is really the same problem. Otherwise null. Never for ordinary ups and downs of the step itself.
+- If, in their own typed words, they mention a NEW problem holding the business back that is not on THEIR CHALLENGES list (a worker left, costs jumped, customers complaining about something new), set "newChallenge" — in their words, with its stage, and "sameAs" = the id of a listed challenge only if it is really the same problem. Otherwise null. Never for ordinary ups and downs of the step itself. When they report such new trouble, the reply also says plainly whether it should come before this step (it usually should when it hits cash, staff or customers), and nextStep works on it rather than on more of the same step.
 - If the step did what it was for (they did it and got the result it aimed at), the verdict is "working" — even at a half-way check-in.
 - "moneyUpdates": only when THEIR MONEY SITUATION is listed above and their own words say it changed — a payment was paid off, a plan or part payment was agreed, they took on a new debt, or their cash in hand, what comes in from sales, or their prices changed. Name a payment exactly as it is listed. Amounts only exactly as they wrote them; never work one out. For a plan, "amount" is the instalment and "when" is how often or when it is due. Otherwise null.
 - Anything serious in their own words comes first in the reply (being harassed or threatened, exhaustion, wanting to give up): answer it as WHEN MONEY IS TIGHT OR THE OWNER IS STRUGGLING says, before the step. Then the reply may run to 5 short sentences.
@@ -248,7 +248,7 @@ export async function POST(request: NextRequest) {
   let verdict = computedVerdict;
   let degraded = true;
 
-  const raw = await completeText(SYSTEM, prompt, { maxTokens: 1400, profile: "fast" });
+  const raw = await completeText(SYSTEM, prompt, { maxTokens: 1400, profile: "fast", trace: guard.trace });
   const parsed = raw ? extractJson<{ reply?: string; verdict?: string; learned?: string; tweak?: string | null; nextStep?: unknown; newChallenge?: unknown; moneyUpdates?: unknown }>(raw) : null;
   // Only their own typed words can reveal a new problem (a tapped answer can't).
   const typedText = answers.filter((a) => a.typed).map((a) => a.answer).join("\n");

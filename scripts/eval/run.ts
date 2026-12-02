@@ -14,7 +14,8 @@ import { parseArgs, readJson, rel, runContext, writeJson } from "./lib/context";
 import { apiCall, callLine, type ApiResult, type CallRecord } from "./lib/http";
 import { asFeature, openApp, saveApp } from "./lib/app";
 import { CHALLENGE_OPENER, CHECKUP_DONE, CHECKUP_INTRO_CHIPS, CHECKUP_MAX_USER_TURNS, CHECKUP_OPENER, checkUiCopies } from "./lib/owner-ui";
-import { plainChat, providerSnapshot, type PlainTurn } from "./lib/providers";
+import { effectiveOrder, plainChat, PROVIDERS, providerIdForRoute, providerSnapshot, type PlainTurn } from "./lib/providers";
+import { currencySymbol, parseAmount } from "@/lib/checkup-math";
 import { renderRun } from "./lib/render";
 import { emptySlots, type AskAnswerContent, type AskCounts, type BusinessFacts, type CheckupPhase, type CheckupSlots, type ChatTurnResult, type DiagnosisContent, type ImprovedDiagnosis, type TranscriptTurn } from "@/lib/checkup";
 import { buildBusinessContext, coachingContext, ownerWordsFrom } from "@/lib/ai-context";
@@ -790,9 +791,24 @@ async function plain(): Promise<void> {
 /* Side checks                                                          */
 /* ------------------------------------------------------------------ */
 
-async function fallback(modeArg: string): Promise<void> {
+/** The provider that answered a recorded call — the one a failover test must make fail. */
+function servingProvider(c: CallRecord | undefined): string | null {
+  return providerIdForRoute(c?.gateway.find((g) => g.servedBy)?.servedBy ?? null);
+}
+
+/** Enabled providers in the order the gateway really tries them. */
+function liveOrder(): string[] {
   const snap = readJson<{ adminOrder?: string[] | null; providers?: { id: string; enabled: boolean }[] } | null>(path.join(ctx.runDir, "provider-settings.json"), null);
-  const first = (snap?.adminOrder ?? []).find((id) => snap?.providers?.find((p) => p.id === id)?.enabled);
+  if (!snap) throw new Error("No provider-settings.json — run `setup`.");
+  return effectiveOrder(snap.adminOrder).filter((id) => snap.providers?.find((p) => p.id === id)?.enabled ?? true);
+}
+
+async function fallback(modeArg: string): Promise<void> {
+  const order = liveOrder();
+  // Fail the provider that really answered these calls (not just the first in the saved order,
+  // which may not be serving at all), so the failover path is the one owners hit.
+  const recorded = readCalls().filter((c) => c.feature === "checkup-chat" || c.feature === "ask");
+  const first = servingProvider(recorded[recorded.length - 1]) ?? order[0];
   if (!first) throw new Error("No live provider order in provider-settings.json — run `setup`.");
   // "timeout" (both), "timeout:chat" or "timeout:ask" (one replay, e.g. to test the quality profile on its own).
   const [modeOnly, which] = (modeArg || "").split(":");
@@ -816,19 +832,7 @@ async function fallback(modeArg: string): Promise<void> {
 function groundingCheck(): void {
   // 1) Probes: invented figures in every format an answer might use, against this owner's own figures.
   const allowed = collectAllowedNumbers(ctx.evalCase.ownerNumbers);
-  const probes: { text: string; invented: boolean; note: string }[] = [
-    { text: "Your rent is ₦3.6m and you have ₦700k in cash.", invented: false, note: "owner's own figures" },
-    { text: "You have ₦700,000 now.", invented: false, note: "owner's figure, other format" },
-    { text: "Takings of ₦55,000–70,000 a day over 26 days.", invented: false, note: "owner's range" },
-    { text: "You could raise ₦5m from a new loan.", invented: true, note: "invented amount, ₦ + m" },
-    { text: "That is about N4.2m.", invented: true, note: "invented amount, N prefix" },
-    { text: "You probably make about 1.5m a month after costs.", invented: true, note: "invented amount, bare m suffix" },
-    { text: "Your margin is about 35%.", invented: true, note: "invented percentage" },
-    { text: "Expect around 2.2 million naira next month.", invented: true, note: "invented amount, words for the scale" },
-    { text: "You could save three hundred thousand naira.", invented: true, note: "invented amount in words" },
-    { text: "Sales are ₦1,820,000 a month.", invented: true, note: "derived figure not given (70k × 26)" },
-    { text: "Raise prices by 15%.", invented: true, note: "a percentage the owner never gave" },
-  ];
+  const probes = groundingProbes(ctx.evalCase.ownerNumbers, currencySymbol(ctx.evalCase.workspace.currency));
   out("GROUNDING PROBES (allowed = every figure this owner ever gives):");
   const results = probes.map((p) => {
     const flagged = ungroundedNumbers(p.text, allowed);
@@ -852,6 +856,38 @@ function groundingCheck(): void {
   if (!audit.length) out("   none");
   audit.forEach((a) => out(`   #${a.seq} ${a.feature}: ${a.figures.join(", ")}`));
   writeJson(path.join(ctx.runDir, "grounding-check.json"), { probes: results, audit });
+}
+
+/**
+ * Probes built from THIS case's own figures and currency (never another case's): two of the
+ * owner's amounts in other formats must pass, and amounts, scales and percentages they never
+ * gave must be caught.
+ */
+function groundingProbes(ownerNumbers: string, cur: string): { text: string; invented: boolean; note: string }[] {
+  // A scale word only when it ends there: "748,000 KES" is not 748,000 thousand.
+  const amounts = [...new Set((ownerNumbers.match(/\d[\d,.]*(?:\s?(?:k|m|million|thousand)\b)?/gi) ?? [])
+    .map((t) => parseAmount(t)?.low ?? 0)
+    .filter((n) => n >= 10000))].sort((a, b) => b - a);
+  if (amounts.length < 2) throw new Error("ownerNumbers needs at least two amounts of 10,000 or more for the grounding probes.");
+  const [big, other] = amounts;
+  const grouped = (n: number) => n.toLocaleString("en-US");
+  const short = (n: number) => (n >= 1e6 ? `${Math.round((n / 1e6) * 100) / 100}m` : `${Math.round(n / 1e3)}k`);
+  // Invented figures: clearly not one of theirs (scaled by an odd factor, then rounded).
+  const fake = (n: number, f: number) => Math.round((n * f) / 1000) * 1000;
+  const notTheirs = (n: number) => !amounts.some((a) => Math.abs(a - n) < 1);
+  const inv1 = fake(big, 1.37);
+  const inv2 = fake(other, 2.13);
+  const inv3 = fake(big, 0.61);
+  const probes = [
+    { text: `You told me about ${cur}${grouped(big)} and ${cur}${grouped(other)}.`, invented: false, note: "owner's own figures" },
+    { text: `That is ${cur}${short(big)}.`, invented: false, note: "owner's figure, short form" },
+    { text: `You could raise ${cur}${short(inv1)} from a new loan.`, invented: true, note: "invented amount, short form" },
+    { text: `That is about ${cur}${grouped(inv2)}.`, invented: true, note: "invented amount, full form" },
+    { text: `You probably make about ${short(inv3)} a month after costs.`, invented: true, note: "invented amount, bare scale suffix" },
+    { text: "Your margin is about 35%.", invented: true, note: "invented percentage" },
+    { text: "Raise prices by 15%.", invented: true, note: "a percentage the owner never gave" },
+  ];
+  return probes.filter((p) => !p.invented || [inv1, inv2, inv3].every(notTheirs));
 }
 
 function ownerTextOf(c: CallRecord): string[] {
@@ -951,9 +987,11 @@ async function main(): Promise<void> {
     }
     case "probe-double-fault": {
       // Reliability probe: the top two providers in the live order both fail.
-      const snap = readJson<{ adminOrder?: string[] | null; providers?: { id: string; enabled: boolean }[] } | null>(path.join(ctx.runDir, "provider-settings.json"), null);
-      const top = (snap?.adminOrder ?? []).filter((id) => snap?.providers?.find((p) => p.id === id)?.enabled).slice(0, 2);
+      // The provider that answered the recorded turn, and the next one the gateway would try.
       const replay = readCalls().find((c) => c.feature === "checkup-chat");
+      const order = liveOrder();
+      const served = servingProvider(replay);
+      const top = served ? [served, ...order.filter((id) => id !== served)].slice(0, 2) : order.slice(0, 2);
       if (top.length < 2 || !replay) throw new Error("Needs the live order and a recorded checkup turn.");
       writeFileSync(ctx.faultsPath, JSON.stringify({ providers: top, mode: "http500" }));
       try {
@@ -990,8 +1028,8 @@ async function main(): Promise<void> {
     case "probe-all-down": {
       // Reliability probe: every provider fails, so the owner's opening message gets the
       // no-AI turn. It must keep what they said and ask a sensible next question.
-      const snap = readJson<{ providers?: { id: string }[] } | null>(path.join(ctx.runDir, "provider-settings.json"), null);
-      const all = (snap?.providers ?? []).map((p) => p.id);
+      // Every provider the gateway knows, whatever the saved snapshot lists.
+      const all = PROVIDERS.map((p) => p.id);
       const replay = readCalls().find((c) => c.feature === "checkup-chat");
       if (!all.length || !replay) throw new Error("Needs the provider list and a recorded checkup turn.");
       writeFileSync(ctx.faultsPath, JSON.stringify({ providers: all, mode: "http500" }));

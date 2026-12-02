@@ -4,6 +4,7 @@ import { completeText } from "@/lib/ai";
 import {
   extractJson,
   clampPercent,
+  inMoneyTrouble,
   type BusinessFacts,
   type ChannelCountInput,
   type ChannelConversionRow,
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
     const baseConfidence = typeof facts.confidence === "number" ? facts.confidence : 62;
     // Counts of who asked and who paid can't sharpen a read about money running short —
     // the page must not tell the owner their diagnosis just got more certain.
-    const aboutMoney = Boolean(facts.money) || isMoneyTrouble(facts.bottleneck ?? "");
+    const aboutMoney = inMoneyTrouble(facts) || isMoneyTrouble(facts.bottleneck ?? "");
 
     const payload = {
       business: { name, type: facts.businessType, sells: facts.whatTheySell, customers: facts.customers, goal: facts.primaryGoal },
@@ -137,7 +138,7 @@ Return ONLY valid JSON:
   "nextInvestigation": "2-3 sentences — the one change to try for two weeks, and what to count"
 }`,
       payloadText,
-      { maxTokens: 1600, profile: "quality" },
+      { maxTokens: 1600, profile: "quality", trace: guard.trace },
     );
 
     const parsed = extractJson<Partial<ImprovedDiagnosis>>(raw);

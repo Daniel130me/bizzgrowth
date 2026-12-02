@@ -37,7 +37,8 @@ Return ONLY valid JSON, no markdown, matching exactly this shape:
   "proof": "whether new people see past work or results before the price, or null",
   "repeat": "whether past customers come back or order again, or null",
   "ownerTheory": "what the owner thinks is causing the problem — their own observations or hunches, or null",
-  "money": null — or, ONLY when the owner described a payment they can't cover or money they owe: {
+  "deliveryTrouble": "what is behind missed work, staff leaving or complaints, and whether wages are paid late, in their words, or null",
+  "money": null — or, when the owner spoke about money at all (what comes in, running costs, cash, anything owed, prices, or how customers pay them): {
     "due": [{ "what": "what it is, e.g. 'Supplier invoice'", "amount": "what they must pay, exactly as they said it", "when": "when it is due, in their words" }],
     "cashNow": "the cash they have now, exactly as they said it, or null",
     "moneyIn": { "amount": "sales as they gave them, e.g. '₦40,000–₦60,000'", "per": "day|week|month", "daysOpen": the number of days a month they said they open, or null } or null,
@@ -46,7 +47,8 @@ Return ONLY valid JSON, no markdown, matching exactly this shape:
     "coverPlan": "how they were planning to cover the gap, in their words, or null",
     "pricesChanged": "when they last changed prices and whether costs rose, or null",
     "platformFees": "fees or commission a way of selling takes, or null",
-    "owedFlex": "whether whoever they owe agreed to part payment or a plan before, or null"
+    "owedFlex": "whether whoever they owe agreed to part payment or a plan before, or null",
+    "gettingPaid": "whether customers pay on time or take weeks or months, and whether one customer is a big part of the money, in their words, or null"
   },
   "chips": ["3-6 short chips, each <= 46 characters"],
   "facts": [
@@ -59,12 +61,13 @@ Return ONLY valid JSON, no markdown, matching exactly this shape:
 Rules:
 - "businessType" is "service" if they provide a service or sell time/bookings; "ecommerce" if they sell products.
 - "facts": 6-14 items with sections from: "Business", "What you sell", "Primary goal", "Customers", "Customer journey", "How people find you", "Known performance changes", "Where growth feels stuck", "Enquiries that become customers", "How enquiries are handled", "Typical job value", "People asking each month", "How you give your price", "When people don't buy", "Room for more work", "Past work shown before the price", "Customers coming back", "What you think is causing it" — only the ones the owner actually spoke to (plus Business and Customer journey).
+- Keep what each figure covers in the value, as they said it: its period ("a month") and its scope ("all branches together", "per office").
 - Clean up spelling and grammar in every value (e.g. "every businesses and invidual" → "Any business or individual") while keeping the owner's meaning and numbers exactly. Never copy typos. Start each value with a capital letter.
 - "Business" fact value: "<name> — a <type> business in <country>".
 - provenance: "user-supplied" only for things the owner explicitly stated; "ai-interpretation" for your inferences (journey, goal); "estimated" for directional trends they gave.
 - trends: only what they actually said; otherwise "Don't know". Never infer a trend from words like "more" in an unrelated answer.
 - Never invent numbers, tools or channels they did not mention.
-- "money": every amount exactly as the owner said it — never add up, convert, round or estimate anything. For a loan, the amount they must pay back, not what they borrowed. Leave out anything they didn't say. Add facts rows "Money due", "Cash now", "Money in and out" when they spoke to them.
+- "money": every amount exactly as the owner said it — never add up, convert, round or estimate anything. For a loan, the amount they must pay back, not what they borrowed. Leave out anything they didn't say. Put anything they owe (tax, a loan, a supplier, wages) in "due" even when it is not due this week. In "what", keep what an amount covers as they said it (e.g. "Bank contract, all branches" or "One office"), so a total is never read as one branch or one job. Add facts rows "Money due", "Also owed", "Cash now", "Money in and out", "Getting paid", "Prices last changed" when they spoke to them.
 - Plain everyday English any small-business owner understands. Never use jargon such as signed, leads, prospects, conversions, funnel, CTR, traffic, visitors or acquisition unless the owner used the word first. Never assume the business is online. No emoji.`;
 
 type SlotInput = Partial<
@@ -94,10 +97,15 @@ type SlotInput = Partial<
     | "coverPlan"
     | "pricesChanged"
     | "platformFees"
-    | "owedFlex",
+    | "owedFlex"
+    | "gettingPaid"
+    | "deliveryTrouble",
     unknown
   >
 > & { channels?: unknown; changes?: unknown; otherChallenges?: unknown; money?: unknown };
+
+/** "Nothing", "No debts", "We don't owe anything": nothing owed. */
+const NOTHING_OWED = /^(nothing|no|none|nope|nil|we don'?t owe|i don'?t owe|not owing)\b/i;
 
 const slotText = (v: unknown, cap: number) =>
   typeof v === "string" && v.trim().length > 0 && v !== "Don't know" ? v.trim().slice(0, cap) : undefined;
@@ -135,6 +143,7 @@ function factsFromSlots(body: { workspaceName: string; country: string; transcri
     proof: own(s.proof),
     repeat: own(s.repeat),
     ownerTheory: own(s.ownerTheory, 220),
+    deliveryTrouble: own(s.deliveryTrouble, 220),
   };
   const fact = (section: string, value: string | undefined): CheckupFact | null =>
     value ? { section, value, provenance: "user-supplied", source: "Your checkup conversation" } : null;
@@ -154,16 +163,22 @@ function factsFromSlots(body: { workspaceName: string; country: string; transcri
     fact("Past work shown before the price", fields.proof),
     fact("Room for more work", fields.capacity),
     fact("Customers coming back", fields.repeat),
+    fact("What's behind missed work", fields.deliveryTrouble),
     fact("Money due", own(s.moneyDue, 220)),
     fact("Also owed", own(s.otherDebts, 220)),
     fact("Cash now", own(s.cashNow, 120)),
     fact("Money in and out", own(s.moneyInOut, 300)),
+    fact("Getting paid", own(s.gettingPaid, 220)),
+    fact("Prices last changed", own(s.pricesChanged, 160)),
   ].filter((f): f is CheckupFact => f !== null);
-  // Money trouble: what they told the interview, unstructured (the model's extraction adds the amounts).
+  // Their money picture, as they told the interview, unstructured (the model's extraction adds the amounts):
+  // money trouble, or the money basics every checkup now asks.
+  const spokeOfMoney = [s.moneyInOut, s.otherDebts, s.cashNow, s.pricesChanged, s.gettingPaid].some((v) => slotText(v, 10));
   const money: MoneyFacts | undefined =
-    s.money === true
+    s.money === true || spokeOfMoney
       ? {
-          due: [own(s.moneyDue, 220), /^(nothing|no|none)\b/i.test(String(s.otherDebts ?? "").trim()) ? undefined : own(s.otherDebts, 220)]
+          ...(s.money === true ? {} : { trouble: false }),
+          due: [own(s.moneyDue, 220), NOTHING_OWED.test(String(s.otherDebts ?? "").trim()) ? undefined : own(s.otherDebts, 220)]
             .filter((t): t is string => Boolean(t))
             .map((what) => ({ what })),
           cashNow: slotText(s.cashNow, 120),
@@ -172,6 +187,7 @@ function factsFromSlots(body: { workspaceName: string; country: string; transcri
           pricesChanged: own(s.pricesChanged),
           platformFees: own(s.platformFees),
           owedFlex: own(s.owedFlex),
+          gettingPaid: own(s.gettingPaid, 220),
         }
       : undefined;
 
@@ -228,6 +244,7 @@ export async function POST(request: NextRequest) {
       maxTokens: 2600,
       profile: "fast",
       timeoutMs: 40_000,
+      trace: guard.trace,
     });
 
     const parsed = extractJson<Partial<BusinessFacts> & { ack?: string }>(raw);

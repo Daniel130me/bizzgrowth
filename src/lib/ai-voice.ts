@@ -4,7 +4,7 @@
 // patterns experienced consultants look for, and the business context
 // formatted the same way for Ask, insights, briefs and diagnoses.
 
-import { FOCUS_STAGES, businessKindPhrase, type BusinessContextPayload } from "./checkup";
+import { FOCUS_STAGES, businessKindPhrase, inMoneyTrouble, type BusinessContextPayload } from "./checkup";
 import { currencySymbol, stakeLinesForPrompt } from "./checkup-math";
 import { moneyFindingsBlock, moneyLinesForPrompt } from "./checkup-money";
 
@@ -17,7 +17,11 @@ export const HONESTY_RULES = `HONESTY — HOW A GOOD CONSULTANT EARNS TRUST
 - Never claim personal experience, client counts or studies ("I've worked with 200 bakeries", "research shows") and never invent statistics. Share patterns as patterns: "a lot of tailors find…", "it's common for…".
 - When you ask something, say in a few words why it matters ("this tells me whether it's the price or the timing").
 - Prefer concrete questions to yes/no ones: "How many of last week's enquiries got a second message?" beats "Did you follow up?".
-- Trust comes from noticing what THEY told you and connecting it — not from sounding impressive.`;
+- Trust comes from noticing what THEY told you and connecting it — not from sounding impressive.
+- Keep what a figure covers exactly as they said it: its period (a day, a month, a year) and its scope (one branch or all of them, one client or all clients, one job or a contract). Never turn a total into a figure per branch, per client or per job, or the other way round. If you can't tell what a figure covers, say so or ask.
+- Never describe their figures with a share or comparison you worked out yourself ("less than half", "most of", "doubled", "a third"). Quote a COMPUTED line when one says it; otherwise give their own figures as they said them ("6 of your 14 cleaners left").
+- Never state what someone else requires, has agreed or will do — a customer's contract terms or penalties, a law, a tax rule, a lender's terms — unless the owner told you. Say what to check instead ("check what your contract says about missed cleans").
+- Never say something has happened — a payment received, a visit confirmed, a customer agreeing — unless the owner told you so. In ready-to-use words, put anything not yet known in [square brackets].`;
 
 /**
  * Who is speaking: Nellovia, the owner's AI business consultant — ONE person
@@ -125,7 +129,7 @@ export function formatBusinessContext(ctx: BusinessContextPayload | null | undef
     // Money trouble: their own answers, then what code worked out from them.
     const m = f.money;
     if (m) {
-      lines.push("", "THEIR MONEY SITUATION (their own answers — this week's money comes first):");
+      lines.push("", m.trouble === false ? "THEIR MONEY (their own answers about money in, costs and anything owed):" : "THEIR MONEY SITUATION (their own answers — this week's money comes first):");
       m.due.forEach((d) =>
         lines.push(
           d.status === "paid"
@@ -141,6 +145,7 @@ export function formatBusinessContext(ctx: BusinessContextPayload | null | undef
       if (m.pricesChanged) lines.push(`- Prices: ${m.pricesChanged}`);
       if (m.platformFees) lines.push(`- Fees on their sales: ${m.platformFees}`);
       if (m.owedFlex) lines.push(`- Payment plans before: ${m.owedFlex}`);
+      if (m.gettingPaid) lines.push(`- How customers pay them: ${m.gettingPaid}`);
       const worked = moneyLinesForPrompt(m, cur);
       if (worked.length) {
         lines.push("", "COMPUTED FROM THEIR OWN FIGURES (you may quote these exactly; do no other maths):");
@@ -177,6 +182,10 @@ export function formatBusinessContext(ctx: BusinessContextPayload | null | undef
     lines.push("", "WHAT EARLIER CHECK-INS SHOWED (oldest first — build on these, never repeat a step that was ruled out):");
     c.learnings.forEach((l) => lines.push(`- ${l}`));
   }
+  if (c?.said?.length) {
+    lines.push("", "WHAT THEY TOLD YOU IN CHECK-INS (their own words, oldest first — news here is newer than the checkup; never ask for it again):");
+    c.said.forEach((l) => lines.push(`- ${l}`));
+  }
 
   if (ctx.challenges?.length) {
     const word: Record<string, string> = { working: "WORKING ON NOW", "up-next": "UP NEXT", solved: "SOLVED", stopped: "STOPPED", "no-longer": "NO LONGER A PROBLEM" };
@@ -199,13 +208,13 @@ export function formatBusinessContext(ctx: BusinessContextPayload | null | undef
   // What they told the checkup in their own words: figures, dates and problems
   // the fields above have no place for (an amount owed, what's due when, their cash).
   if (ctx.ownerWords?.length) {
-    lines.push("", "THE OWNER'S OWN WORDS IN THEIR CHECKUP (their replies, in order — figures here are theirs):");
+    lines.push("", "THE OWNER'S OWN WORDS IN THEIR CHECKUP (their replies, in order — figures here are theirs; where they differ from what is above, what is above is newer and wins):");
     ctx.ownerWords.forEach((w) => lines.push(`- "${w}"`));
   }
 
   // "What it's worth" only when their diagnosis has one: a diagnosis that decided the
   // figure doesn't fit (money trouble, no room for more work) must not be overruled here.
-  if (f && !f.money && (!d || d.stake)) {
+  if (f && !inMoneyTrouble(f) && (!d || d.stake)) {
     const computed = stakeLinesForPrompt(f, cur);
     if (computed.length) {
       lines.push("", "COMPUTED FROM THEIR OWN ESTIMATES (you may quote these exactly):");

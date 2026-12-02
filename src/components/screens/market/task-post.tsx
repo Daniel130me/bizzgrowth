@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Breadcrumbs, InfoBanner, SectionCard } from "@/components/shared/layout";
 import { useBizz, type TaskPrefill } from "@/lib/store";
+import { currencySymbol } from "@/lib/checkup-math";
 import type { ScreenProps } from "../view-types";
 import { MARKET_CATEGORIES, URGENCY_LABEL, categoryLabel, guessCategory } from "./parts";
 
@@ -25,6 +26,8 @@ export function TaskPost({ params }: ScreenProps) {
   void params;
   const navigate = useBizz((s) => s.navigate);
   const businessName = useBizz((s) => s.settings.businessName);
+  const workspaceCurrency = useBizz((s) => s.userWorkspace?.currency);
+  const notNaira = Boolean(workspaceCurrency && currencySymbol(workspaceCurrency) !== "₦");
   const prefill = useBizz((s) => s.taskPrefill);
   const setTaskPrefill = useBizz((s) => s.setTaskPrefill);
 
@@ -108,15 +111,24 @@ export function TaskPost({ params }: ScreenProps) {
           sourceTitle: sourceInfo.sourceTitle,
         }),
       });
-      const data = (await res.json()) as { ok: boolean; task?: TaskCreated; error?: string };
+      const data = (await res.json().catch(() => ({ ok: false }))) as { ok: boolean; task?: TaskCreated; error?: string };
       if (!res.ok || !data.ok || !data.task) {
-        setFormError(data.error ?? "The task could not be posted. Please try again.");
+        // Always say what to do next — and that what they wrote is still here.
+        const next =
+          res.status === 401
+            ? "Your sign-in has expired — sign in again, then post it."
+            : res.status === 403
+              ? "This account can't post tasks yet."
+              : res.status === 429
+                ? "Too many tries in a short time — wait a minute, then post it again."
+                : "Please try again in a moment.";
+        setFormError(`${data.error ?? "The task could not be posted."} ${next} Your task is still filled in below — nothing was lost.`);
         return;
       }
       toast.success("Task posted", { description: "Next: match specialists and invite them to bid." });
       navigate(`market/task/${data.task.id}`);
     } catch {
-      setFormError("The marketplace could not be reached just now. Check your connection and try again.");
+      setFormError("The marketplace could not be reached just now. Check your connection and try again — your task is still filled in below.");
     } finally {
       setPosting(false);
     }
@@ -192,11 +204,11 @@ export function TaskPost({ params }: ScreenProps) {
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="task-budget-min">Budget min (₦) <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="task-budget-min">Budget min (₦{notNaira ? ", Nigerian naira" : ""}) <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <Input id="task-budget-min" inputMode="numeric" value={budgetMin} onChange={(e) => setBudgetMin(e.target.value.replace(/[^0-9]/g, ""))} placeholder="100000" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="task-budget-max">Budget max (₦) <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="task-budget-max">Budget max (₦{notNaira ? ", Nigerian naira" : ""}) <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <Input id="task-budget-max" inputMode="numeric" value={budgetMax} onChange={(e) => setBudgetMax(e.target.value.replace(/[^0-9]/g, ""))} placeholder="200000" />
             </div>
             <div className="space-y-1.5">
