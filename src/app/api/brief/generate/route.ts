@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAiSession } from "@/lib/ai-route-guard";
 import { completeText } from "@/lib/ai";
 import { type BusinessContextPayload, type BusinessFacts } from "@/lib/checkup";
+import type { MonthTotals } from "@/lib/owner-months";
 import { parseAmount, plainify } from "@/lib/checkup-math";
 import { CONSULTANT_PATTERNS, NUMBER_RULES, VOICE_RULES, formatBusinessContext } from "@/lib/ai-voice";
 import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers } from "@/lib/grounding";
@@ -52,7 +53,7 @@ interface BriefInput {
   kind?: string;
   facts?: BusinessFacts;
   context?: BusinessContextPayload | null;
-  months?: { label: string; revenue?: number; enquiries?: number; customers?: number }[];
+  months?: MonthTotals[];
 }
 
 export async function POST(request: NextRequest) {

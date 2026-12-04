@@ -7,6 +7,7 @@
 import { FOCUS_STAGES, businessKindPhrase, inMoneyTrouble, type BusinessContextPayload } from "./checkup";
 import { currencySymbol, stakeLinesForPrompt } from "./checkup-math";
 import { moneyFindingsBlock, moneyLinesForPrompt } from "./checkup-money";
+import { monthsLinesForPrompt } from "./owner-months";
 
 /**
  * How a good consultant earns trust: by noticing what the owner said, being
@@ -81,10 +82,6 @@ export const CONSULTANT_PATTERNS = `PATTERNS EXPERIENCED CONSULTANTS LOOK FOR (u
 - Plenty of people ask but few pay → the problem is after the first conversation, not finding people.
 - Orders come in waves and people buy for occasions (birthdays, holidays, events) → those occasions come round again, but past customers are never reminded.
 - Few customers come back → every month starts from zero; a reason and a reminder to return is the cheapest growth there is.`;
-
-function naira(n: number | undefined, cur: string): string | null {
-  return typeof n === "number" && Number.isFinite(n) ? `${cur}${Math.round(n).toLocaleString("en-NG")}` : null;
-}
 
 /** The business context, formatted the same way for every AI feature. */
 export function formatBusinessContext(ctx: BusinessContextPayload | null | undefined): string {
@@ -193,17 +190,9 @@ export function formatBusinessContext(ctx: BusinessContextPayload | null | undef
     ctx.challenges.forEach((ch) => lines.push(`- [${ch.id}] ${word[ch.status] ?? ch.status}: ${ch.title} (${ch.stage})${ch.note ? ` — ${ch.note}` : ""}`));
   }
 
-  if (ctx.months?.length) {
-    lines.push("", "OWNER-ENTERED MONTHLY TOTALS (their own numbers, oldest first):");
-    ctx.months.forEach((m) => {
-      const bits = [
-        naira(m.revenue, cur) ? `money in ${naira(m.revenue, cur)}` : "",
-        typeof m.enquiries === "number" ? `${m.enquiries} people asked` : "",
-        typeof m.customers === "number" ? `${m.customers} paying customers` : "",
-      ].filter(Boolean);
-      if (bits.length) lines.push(`- ${m.label}: ${bits.join(", ")}`);
-    });
-  }
+  // Every typed month (up to a year), with what changed worked out in code — spend and orders included.
+  const monthLines = monthsLinesForPrompt(ctx.months, cur);
+  if (monthLines.length) lines.push("", ...monthLines);
 
   // What they told the checkup in their own words: figures, dates and problems
   // the fields above have no place for (an amount owed, what's due when, their cash).

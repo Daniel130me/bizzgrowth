@@ -6,6 +6,7 @@
 import type { BusinessContextPayload, BusinessFacts, DiagnosisContent, TranscriptTurn } from "./checkup";
 import { loadPlanProgress, planIdFor } from "./plan-progress";
 import { daysSince, friendlyDate, nextCheckIn } from "./coach";
+import { monthTotalsOnly, orderedMonths, type MonthTotals } from "./owner-months";
 
 /**
  * What the owner said in their check-ins, in their own words (typed answers only — a tap
@@ -57,7 +58,8 @@ export function buildBusinessContext(input: {
   workspace: { name: string; country?: string; currency?: string } | null | undefined;
   facts: BusinessFacts | null | undefined;
   diagnosis: DiagnosisContent | null | undefined;
-  months?: { label: string; revenue?: number; enquiries?: number; customers?: number }[];
+  /** Typed monthly totals; the latest year goes along, spend and orders included. */
+  months?: MonthTotals[];
   coaching?: BusinessContextPayload["coaching"];
   /** Their list of challenges (see challengesContext). */
   challenges?: BusinessContextPayload["challenges"];
@@ -90,7 +92,7 @@ export function buildBusinessContext(input: {
     // The fact rows and chips repeat the fields — leave them out to keep prompts lean.
     facts: facts ? { ...facts, facts: [], chips: [] } : null,
     diagnosis,
-    months: (input.months ?? []).slice(-3),
+    months: orderedMonths(input.months).map(monthTotalsOnly),
     coaching: input.coaching ?? null,
     challenges: input.challenges?.length ? input.challenges : null,
     ...(ownerWordsFrom(input.transcript).length ? { ownerWords: ownerWordsFrom(input.transcript) } : {}),

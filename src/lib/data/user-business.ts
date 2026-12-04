@@ -7,6 +7,7 @@ import type { Business, BusinessType, MonthlyPoint } from "../types";
 import { checkupCoverage, type BusinessFacts } from "../checkup";
 import type { UserWorkspaceMeta, WorkspaceId } from "./businesses";
 import type { ManualEntry } from "../types";
+import { monthTotalsOnly, type MonthTotals } from "../owner-months";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -71,6 +72,11 @@ export function ownerMonthsFromEntries(entries: ManualEntry[]): OwnerMonth[] {
       }
       return month;
     });
+}
+
+/** The owner's own typed months (never a sample business's), as the AI reads them. */
+export function ownMonthTotals(entries: ManualEntry[]): MonthTotals[] {
+  return ownerMonthsFromEntries(entries.filter((e) => e.businessId === "user-workspace")).map(monthTotalsOnly);
 }
 
 /** Turn OwnerMonths into the monthly series the charts understand. */

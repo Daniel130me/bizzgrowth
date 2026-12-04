@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useBizz } from "@/lib/store";
 import { BRIEF_ARCHIVE } from "@/lib/data/operations";
 import { ownerMonthsFromEntries } from "@/lib/data/user-business";
+import { monthTotalsOnly } from "@/lib/owner-months";
 import { buildBusinessContext, coachingContext } from "@/lib/ai-context";
 import { challengesContext } from "@/lib/challenges";
 import { Badge } from "@/components/ui/badge";
@@ -59,13 +60,13 @@ export function ReportsArchive({ params: _params }: ScreenProps) {
             workspace: userWorkspace,
             facts,
             diagnosis,
-            months: ownerMonthsFromEntries(manualEntries).slice(-3).map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers })),
+            months: ownerMonthsFromEntries(manualEntries).map(monthTotalsOnly),
             // What they are trying, what check-ins showed and what they said there, and their challenges.
             coaching: coachingContext(coach, "user-workspace"),
             challenges: challengesContext(challenges.filter((c) => c.workspaceId === "user-workspace")),
             transcript,
           }),
-          months: ownerMonthsFromEntries(manualEntries).slice(-3).map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers })),
+          months: ownerMonthsFromEntries(manualEntries).map(monthTotalsOnly),
         }),
       });
       const data = (await res.json()) as { ok?: boolean; brief?: typeof aiBrief; error?: string };

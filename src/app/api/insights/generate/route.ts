@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAiSession } from "@/lib/ai-route-guard";
 import { completeText } from "@/lib/ai";
 import { clampPercent, type BusinessContextPayload, type BusinessFacts } from "@/lib/checkup";
+import type { MonthTotals } from "@/lib/owner-months";
 import { plainify } from "@/lib/checkup-math";
 import { CONSULTANT_PATTERNS, NUMBER_RULES, VOICE_RULES, formatBusinessContext } from "@/lib/ai-voice";
 import { AI_ANSWER_BUDGET_MS, MIN_RETRY_MS, requestTimer } from "@/lib/request-timing";
@@ -75,7 +76,7 @@ interface InsightsInput {
   country?: string;
   facts?: BusinessFacts;
   context?: BusinessContextPayload | null;
-  months?: { label: string; revenue?: number; enquiries?: number; customers?: number }[];
+  months?: MonthTotals[];
 }
 
 type RawInsight = Record<string, unknown>;

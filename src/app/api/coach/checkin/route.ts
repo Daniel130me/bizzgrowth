@@ -29,6 +29,7 @@ import { getSession } from "@/lib/auth/session";
 import { measuredContext } from "@/lib/connectors/summary";
 import { currencySymbol, plainify } from "@/lib/checkup-math";
 import { cleanMoneyUpdates } from "@/lib/checkup-money";
+import { monthTotalsOnly, orderedMonths, type MonthTotals } from "@/lib/owner-months";
 import { CLEAR_PROBLEM_RE, cleanNoticed, stageOfText, templateOutsideStep } from "@/lib/challenges";
 
 export const runtime = "nodejs";
@@ -90,6 +91,8 @@ interface CheckInBody {
   challenge?: { id?: string; title?: string; stage?: string } | null;
   /** Their list of challenges, so a new problem can be noticed (and not added twice). */
   challenges?: { id: string; title: string; status: string; stage?: string }[];
+  /** Their typed monthly totals — so a check-in can see what moved, in their own numbers. */
+  months?: MonthTotals[];
 }
 
 function lower(s: string): string {
@@ -208,6 +211,7 @@ export async function POST(request: NextRequest) {
     diagnosis: null,
     coaching: { active: null, learnings: body.learnings ?? [] },
     challenges: list,
+    months: orderedMonths(Array.isArray(body.months) ? body.months : []).map(monthTotalsOnly),
   });
   const session = await getSession().catch(() => null);
   const connected = session?.workspaceName === name

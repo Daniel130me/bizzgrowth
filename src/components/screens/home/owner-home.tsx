@@ -18,7 +18,6 @@ import {
   CircleDashed,
   Database,
   Eye,
-  FileSpreadsheet,
   Lightbulb,
   ListChecks,
   Minus,
@@ -120,14 +119,6 @@ const DATA_PATHS = [
     route: "manual-entry",
   },
   {
-    id: "csv",
-    icon: FileSpreadsheet,
-    title: "Upload a file",
-    body: "Export from your spreadsheet or tool and upload it — we map the columns with you.",
-    cta: "Upload CSV",
-    route: "csv-upload",
-  },
-  {
     id: "connect",
     icon: Plug,
     title: "Connect a service",
@@ -140,7 +131,7 @@ const DATA_PATHS = [
 function DataPathsRow() {
   const navigate = useBizz((s) => s.navigate);
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2">
       {DATA_PATHS.map((p) => (
         <Card key={p.id} className="flex flex-col p-4">
           <span className="flex size-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">

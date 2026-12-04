@@ -7,7 +7,6 @@ import React from "react";
 import {
   ArrowUpRight,
   Database,
-  FileSpreadsheet,
   Filter,
   Globe,
   Megaphone,
@@ -85,7 +84,6 @@ export default function PerformanceOverview(_props: ScreenProps) {
     const recorded = business.monthly.length;
     const paths = [
       { icon: PenLine, title: "Type your totals", body: "Monthly spend, enquiries, customers and revenue — estimates welcome.", route: "manual-entry", cta: recorded ? "Add another month" : "Enter totals" },
-      { icon: FileSpreadsheet, title: "Upload a file", body: "Bring a CSV export from your spreadsheet or tool.", route: "csv-upload", cta: "Upload CSV" },
       { icon: Plug, title: "Connect a service", body: "Meta Ads, Google Ads, Shopify, Paystack — read-only, automatic.", route: "integrations", cta: "See sources" },
     ];
     return (
@@ -117,7 +115,7 @@ export default function PerformanceOverview(_props: ScreenProps) {
                 ? "Add your monthly totals (sales, spend, people who asked, customers) and Nellovia compares each month with the one before — sales, marketing, your website and more. Type them in, upload a file, or connect a service you already use."
                 : "Seven performance areas (sales, how people find you, your website, customers coming back and more) open from your own figures. Add them whichever way suits you — each one shows where it came from, and sample figures are never used instead."}
           </p>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {paths.map((p) => (
               <div key={p.route} className="flex flex-col rounded-xl border p-4">
                 <span className="flex size-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">

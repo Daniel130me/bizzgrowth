@@ -46,6 +46,7 @@ import { backTarget } from "@/lib/router";
 import { getBusiness } from "@/lib/data/businesses";
 import { MANUAL_ENTRIES } from "@/lib/data/operations";
 import { recentMonthLabels } from "@/lib/data/user-business";
+import { currencySymbol } from "@/lib/checkup-math";
 import type { ManualEntry } from "@/lib/types";
 import type { ViewMap } from "../view-types";
 
@@ -54,23 +55,42 @@ const DEMO_PERIODS = ["September 2026", "August 2026", "July 2026"];
 interface FieldDef {
   id: string;
   label: string;
-  prefix?: string;
+  /** An amount of money: shown with the business's own currency. */
+  money?: boolean;
+  hint?: string;
 }
 
+// Labels are also how the totals are read back (src/lib/data/user-business.ts matches
+// "revenue", "spend", "enquir", "customer", "order", "visitor") — keep those words in them.
 const FIELDS = {
   service: [
-    { id: "spend", label: "Marketing spend", prefix: "₦" },
-    { id: "enquiries", label: "Enquiries" },
-    { id: "customers", label: "Customers" },
-    { id: "revenue", label: "Revenue", prefix: "₦" },
+    { id: "revenue", label: "Revenue", money: true, hint: "All the money that came in from sales" },
+    { id: "customers", label: "Customers", hint: "How many paid you" },
+    { id: "enquiries", label: "Enquiries", hint: "How many people asked about buying" },
+    { id: "spend", label: "Marketing spend", money: true, hint: "Ads, promotions, flyers" },
   ] as FieldDef[],
   ecommerce: [
-    { id: "traffic", label: "Traffic (visitors)" },
-    { id: "orders", label: "Orders" },
-    { id: "revenue", label: "Revenue", prefix: "₦" },
-    { id: "spend", label: "Marketing spend", prefix: "₦" },
+    { id: "revenue", label: "Revenue", money: true, hint: "All the money that came in from sales" },
+    { id: "orders", label: "Orders", hint: "How many orders were paid for" },
+    { id: "enquiries", label: "Enquiries (messages and DMs)", hint: "People who messaged or asked about buying" },
+    { id: "spend", label: "Marketing spend", money: true, hint: "Ads, promotions, influencers" },
+    { id: "traffic", label: "Website visitors", hint: "Only if you have a website" },
   ] as FieldDef[],
 };
+
+/** How many past months an owner can enter: a year shows a trend and a season. */
+const OWNER_MONTHS = 12;
+
+/** What a saved label means — the same words the totals are read back by, so older labels still match. */
+const FIELD_WORDS: Record<string, RegExp> = {
+  revenue: /revenue/i,
+  spend: /spend/i,
+  enquiries: /enquir/i,
+  customers: /customer/i,
+  orders: /order/i,
+  traffic: /traffic|visitor/i,
+};
+const metricFor = (entry: ManualEntry | undefined, fieldId: string) => entry?.metrics.find((m) => FIELD_WORDS[fieldId]?.test(m.label));
 
 const SEPTEMBER_PREFILL: Record<BusinessTypeKey, Record<string, string>> = {
   service: { spend: "370000", enquiries: "277", customers: "49", revenue: "6000000" },
@@ -105,34 +125,48 @@ function ManualEntryScreen() {
   const userName = useBizz((s) => s.user.name);
   const business = getBusiness(businessId, userWorkspace);
 
+  const allEntries = useBizz((s) => s.manualEntries);
+
   const type: BusinessTypeKey = business.type;
   const fields = FIELDS[type];
 
   // A real owner's workspace starts BLANK — sample totals are never prefilled.
   const isUserWorkspace = businessId === "user-workspace";
-  // Real calendar months for the owner; the sample periods stay for demo workspaces.
-  const periods = isUserWorkspace ? recentMonthLabels(3) : DEMO_PERIODS;
+  const cur = isUserWorkspace ? currencySymbol(userWorkspace?.currency) : "₦";
+  // The owner's months already entered, by month — picking one opens it to edit, never blank.
+  const entered = new Map(allEntries.filter((e) => e.businessId === "user-workspace").map((e) => [e.period, e]));
+  // Real calendar months for the owner, newest first; the sample periods stay for demo workspaces.
+  const periods = isUserWorkspace ? recentMonthLabels(OWNER_MONTHS).reverse() : DEMO_PERIODS;
+  // Start on the latest finished month not yet entered (this month isn't over yet).
+  const firstOpen = (from: string[]) => from.find((p) => !entered.has(p));
+  const startPeriod = isUserWorkspace ? (firstOpen(periods.slice(1)) ?? periods[1] ?? periods[0]) : periods[0];
 
-  const [period, setPeriod] = useState(periods[0]);
-  const [values, setValues] = useState<Record<string, string>>(
-    !isUserWorkspace && periods[0] === DEMO_PERIODS[0] ? SEPTEMBER_PREFILL[type] : {}
-  );
-  const [precisions, setPrecisions] = useState<Record<string, Precision>>(
-    Object.fromEntries(fields.map((f) => [f.id, "exact" as Precision]))
-  );
+  const valuesFor = (p: string): Record<string, string> => {
+    if (!isUserWorkspace) return p === DEMO_PERIODS[0] ? SEPTEMBER_PREFILL[type] : {};
+    const e = entered.get(p);
+    if (!e) return {};
+    return Object.fromEntries(fields.flatMap((f) => {
+      const m = metricFor(e, f.id);
+      return m ? [[f.id, m.value]] : [];
+    }));
+  };
+  const precisionsFor = (p: string): Record<string, Precision> => {
+    const e = isUserWorkspace ? entered.get(p) : undefined;
+    return Object.fromEntries(fields.map((f) => [f.id, (metricFor(e, f.id)?.precision ?? "exact") as Precision]));
+  };
+
+  const [period, setPeriod] = useState(startPeriod);
+  const [values, setValues] = useState<Record<string, string>>(() => valuesFor(startPeriod));
+  const [precisions, setPrecisions] = useState<Record<string, Precision>>(() => precisionsFor(startPeriod));
+  const editing = isUserWorkspace && entered.has(period);
 
   function switchPeriod(p: string) {
     setPeriod(p);
-    if (!isUserWorkspace && p === DEMO_PERIODS[0]) {
-      setValues(SEPTEMBER_PREFILL[type]);
-      setPrecisions(Object.fromEntries(fields.map((f) => [f.id, "exact" as Precision])));
-    } else {
-      setValues({});
-      setPrecisions(Object.fromEntries(fields.map((f) => [f.id, "exact" as Precision])));
-    }
+    setValues(valuesFor(p));
+    setPrecisions(precisionsFor(p));
   }
 
-  function save() {
+  function save(andNext = false) {
     const filled = fields.filter((f) => (values[f.id] ?? "").trim().length > 0);
     if (filled.length === 0) {
       toast.error("Enter at least one value", { description: "Partial months are fine — leave fields you don't know blank." });
@@ -141,15 +175,20 @@ function ManualEntryScreen() {
 
     if (isUserWorkspace) {
       // Persist the owner's own numbers — these power "Your numbers" on Home.
+      // Editing a month keeps anything this form doesn't show (a figure saved under another kind of business).
+      const kept = (entered.get(period)?.metrics ?? []).filter((m) => !fields.some((f) => FIELD_WORDS[f.id]?.test(m.label)));
       const entry: ManualEntry = {
         id: `own-${Date.now().toString(36)}`,
         businessId: "user-workspace",
         period,
-        metrics: filled.map((f) => ({
-          label: f.label,
-          value: (values[f.id] ?? "").trim(),
-          precision: (precisions[f.id] ?? "exact") as Precision,
-        })),
+        metrics: [
+          ...filled.map((f) => ({
+            label: f.label,
+            value: (values[f.id] ?? "").trim(),
+            precision: (precisions[f.id] ?? "exact") as Precision,
+          })),
+          ...kept,
+        ],
         updatedBy: userName || "You",
         lastModified: new Date().toISOString().slice(0, 10),
         status: "unverified",
@@ -158,12 +197,22 @@ function ManualEntryScreen() {
     }
 
     const approximate = filled.filter((f) => (precisions[f.id] ?? "exact") !== "exact").length;
-    toast.success(`${period} totals recorded${isUserWorkspace ? " — your Home now shows them" : " — diagnosis updated"}`, {
+    toast.success(`${period} totals ${editing ? "updated" : "saved"}`, {
       description:
         approximate > 0
-          ? `${approximate} value${approximate > 1 ? "s" : ""} labelled as approximate and marked in analysis.`
-          : "Values are labelled User supplied in analysis.",
+          ? `${approximate} value${approximate > 1 ? "s are" : " is"} marked as a rough figure.`
+          : "Nellovia reads them in your answers, brief and check-ins.",
     });
+    if (andNext && isUserWorkspace) {
+      // Entering several months in a row: straight on to the next one not yet entered.
+      const rest = periods.slice(periods.indexOf(period) + 1);
+      const next = rest.find((p) => p !== period && !entered.has(p)) ?? rest[0];
+      if (next) {
+        switchPeriod(next);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+    }
     // Back to where they came from (Performance, Home, Data…), where the new totals show.
     navigate(backTarget("manual-entry", "manual-history"));
   }
@@ -175,7 +224,7 @@ function ManualEntryScreen() {
     <div className="mx-auto w-full max-w-3xl">
       <PageHeader
         title="Enter monthly totals"
-        description="Aggregate totals only — no customer-level data needed. Values appear in analysis labelled as user supplied."
+        description="One month at a time, as whole-month totals. Nellovia compares your months and shows you what changed."
         back={
           <Button variant="ghost" size="sm" className="-ml-2 mb-2" onClick={() => navigate(returnTo)}>
             {backLabel(returnTo)}
@@ -183,8 +232,8 @@ function ManualEntryScreen() {
         }
       />
 
-      <InfoBanner tone="info" title="Estimates are fine — they're labelled in analysis.">
-        Enter what you know. Exact, approximate or range — each value keeps its own precision label so analysis stays honest.
+      <InfoBanner tone="info" title="Rough numbers are fine.">
+        Enter what you know and leave the rest blank. Mark a number as rough if you're not sure, so it's never treated as exact.
       </InfoBanner>
 
       <div className="mt-5 space-y-5">
@@ -196,28 +245,35 @@ function ManualEntryScreen() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {periods.map((p) => (
+                {periods.map((p, i) => (
                   <SelectItem key={p} value={p}>
                     {p}
+                    {isUserWorkspace && entered.has(p) ? " · entered" : isUserWorkspace && i === 0 ? " · so far" : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {isUserWorkspace ? (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {editing ? "You entered this month before — change what's wrong and save." : `${entered.size} of the last ${OWNER_MONTHS} months entered.`}
+              </p>
+            ) : null}
           </div>
         </SectionCard>
 
-        <SectionCard title={business.type === "service" ? "Service totals" : "Ecommerce totals"} description={`For ${business.name}.`}>
+        <SectionCard title={isUserWorkspace ? `Totals for ${period}` : business.type === "service" ? "Service totals" : "Ecommerce totals"} description={`For ${isUserWorkspace ? (userWorkspace?.name ?? business.name) : business.name}.`}>
           <div className="grid gap-5 sm:grid-cols-2">
             {fields.map((f) => {
               const value = values[f.id] ?? "";
               return (
                 <div key={f.id}>
                   <Label htmlFor={`field-${f.id}`}>{f.label}</Label>
+                  {f.hint ? <p id={`hint-${f.id}`} className="mt-0.5 text-xs text-muted-foreground">{f.hint}</p> : null}
                   <div className="mt-1.5 flex items-center gap-2">
                     <div className="relative flex-1">
-                      {f.prefix ? (
+                      {f.money ? (
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>
-                          {f.prefix}
+                          {cur}
                         </span>
                       ) : null}
                       <Input
@@ -227,15 +283,16 @@ function ManualEntryScreen() {
                         min={0}
                         value={value}
                         onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
-                        className={f.prefix ? "pl-7" : ""}
-                        placeholder="—"
+                        aria-describedby={f.hint ? `hint-${f.id}` : undefined}
+                        style={f.money ? { paddingLeft: `${1.1 + cur.length * 0.55}rem` } : undefined}
+                        placeholder="Leave blank if you don't know"
                       />
                     </div>
                   </div>
                   {value.trim().length > 0 ? (
                     <div className="mt-2 flex items-center gap-2">
                       <Label htmlFor={`precision-${f.id}`} className="text-xs text-muted-foreground">
-                        Precision
+                        How sure?
                       </Label>
                       <Select
                         value={precisions[f.id] ?? "exact"}
@@ -246,8 +303,8 @@ function ManualEntryScreen() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="exact">Exact</SelectItem>
-                          <SelectItem value="approximate">Approximate</SelectItem>
-                          <SelectItem value="range">Range</SelectItem>
+                          <SelectItem value="approximate">Rough figure</SelectItem>
+                          {precisions[f.id] === "range" ? <SelectItem value="range">A range</SelectItem> : null}
                         </SelectContent>
                       </Select>
                     </div>
@@ -258,7 +315,7 @@ function ManualEntryScreen() {
           </div>
           <p className="mt-4 text-xs text-muted-foreground">
             {isUserWorkspace
-              ? `Enter what you know for ${period} — leave unknown fields blank. Values are stored against your workspace only.`
+              ? `Whole-month totals for ${period}. Only you and Nellovia see them.`
               : period === DEMO_PERIODS[0]
                 ? "September values are prefilled from your last submission — adjust if needed."
                 : `No values recorded yet for ${period}.`}
@@ -267,9 +324,14 @@ function ManualEntryScreen() {
       </div>
 
       <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-        <Button onClick={save} className="flex-1">
-          Save {period} totals
+        <Button onClick={() => save()} className="flex-1">
+          {editing ? "Update" : "Save"} {period}
         </Button>
+        {isUserWorkspace ? (
+          <Button variant="outline" onClick={() => save(true)} className="flex-1">
+            Save and enter another month
+          </Button>
+        ) : null}
         <Button variant="ghost" className="flex-1" onClick={() => navigate(returnTo)}>
           Cancel
         </Button>
@@ -339,9 +401,11 @@ function ManualHistoryScreen() {
             <Button size="sm" onClick={() => navigate("manual-entry")}>
               <Plus className="mr-1.5 size-4" aria-hidden /> Add entry
             </Button>
-            <Button size="sm" variant="outline" onClick={() => navigate("csv-upload")}>
-              <FileSpreadsheet className="mr-1.5 size-4" aria-hidden /> Upload CSV
-            </Button>
+            {isUserWorkspace ? null : (
+              <Button size="sm" variant="outline" onClick={() => navigate("csv-upload")}>
+                <FileSpreadsheet className="mr-1.5 size-4" aria-hidden /> Upload CSV
+              </Button>
+            )}
           </>
         }
       />
@@ -360,9 +424,11 @@ function ManualHistoryScreen() {
               <Button size="sm" onClick={() => navigate("manual-entry")}>
                 <Plus className="mr-1.5 size-4" aria-hidden /> Add first entry
               </Button>
-              <Button size="sm" variant="outline" onClick={() => navigate("csv-upload")}>
-                <FileSpreadsheet className="mr-1.5 size-4" aria-hidden /> Upload CSV instead
-              </Button>
+              {isUserWorkspace ? null : (
+                <Button size="sm" variant="outline" onClick={() => navigate("csv-upload")}>
+                  <FileSpreadsheet className="mr-1.5 size-4" aria-hidden /> Upload CSV instead
+                </Button>
+              )}
             </>
           }
         />

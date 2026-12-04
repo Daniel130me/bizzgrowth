@@ -223,7 +223,7 @@ function AskScreen() {
           workspace: userWorkspace,
           facts: checkupFacts,
           diagnosis: checkupDiagnosis,
-          months: months.map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers })),
+          months,
           // The step they're trying right now, so answers can connect to it.
           coaching: coachingContext(coach, businessId),
           // Their list of challenges — so a new problem can be noticed, and an old one isn't added twice.

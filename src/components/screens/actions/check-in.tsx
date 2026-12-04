@@ -13,6 +13,7 @@ import { NextStepCard, StepKindPill, VerdictPill } from "@/components/shared/coa
 import { NoticedChallengeCard, WorkOnThisButton } from "@/components/shared/challenges";
 import { useBizz, useChallenge, useCoachStep } from "@/lib/store";
 import { FOCUS_STAGES } from "@/lib/checkup";
+import { ownMonthTotals } from "@/lib/data/user-business";
 import { challengesContext } from "@/lib/challenges";
 import {
   acknowledge,
@@ -122,6 +123,8 @@ export function CheckInScreen({ params }: ScreenProps) {
           answers: all,
           learnings: coach.learnings.map((l) => l.text).slice(-6),
           tried: coach.steps.filter((x) => x.workspaceId === coachStep.workspaceId).map((x) => x.step.title),
+          // Their typed monthly totals: a check-in can see what moved, in their own numbers.
+          months: ownMonthTotals(useBizz.getState().manualEntries),
         }),
       });
       const data = (await res.json()) as { ok?: boolean; result?: CheckInResult };

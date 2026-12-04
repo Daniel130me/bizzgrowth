@@ -38,6 +38,7 @@ import { DIAGNOSIS_VERSION, improveHelps, inMoneyTrouble, type BusinessFacts, ty
 import { computeStake, currencySymbol, shorten } from "@/lib/checkup-math";
 import { attachDiagnosisToChat } from "@/lib/chat-log";
 import { checkinWords } from "@/lib/ai-context";
+import { ownMonthTotals } from "@/lib/data/user-business";
 import { loadHelpOpened, loadPlanProgress, planIdFor, saveHelpOpened, savePlanProgress } from "@/lib/plan-progress";
 import { replaceRoute } from "@/lib/router";
 import { DIAGNOSIS_TABS, asDiagnosisTab, diagnosisRoute, rememberDiagnosisRoute, type DiagnosisBase, type DiagnosisTab } from "@/lib/diagnosis-route";
@@ -149,6 +150,7 @@ export function DiagnosisView({ mode, tabParam, challengeParam }: { mode: Mode; 
             learnings,
             checkinWords: saidInCheckIns,
             tried,
+            months: ownMonthTotals(useBizz.getState().manualEntries),
             challenge: focus ? challengePayload(focus) : null,
             others: openOthers.map(challengePayload),
             chooseFocus,

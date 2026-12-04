@@ -10,6 +10,8 @@ import { syncSession } from "@/lib/auth/client";
 import { noteRouteForDiagnosis, sameDiagnosisPage } from "@/lib/diagnosis-route";
 import { navigate, useHashRoute } from "@/lib/router";
 import { useBizz } from "@/lib/store";
+import { applyDevTimeTravel } from "@/lib/dev-time-travel";
+import { toast } from "sonner";
 import { SCREENS, type ScreenGroup, type ScreenMeta } from "./screens/registry";
 import type { ScreenComponent, ViewMap } from "./screens/view-types";
 
@@ -127,7 +129,10 @@ export default function AppRoot() {
   const [authUnknown, setAuthUnknown] = useState(false);
 
   useEffect(() => {
+    // Development-only test tool: `?evalTimeTravel=7` plays the app 7 days later (see dev-time-travel.ts).
+    const travelled = applyDevTimeTravel();
     hydrate();
+    if (travelled) window.setTimeout(() => toast.info(`Test mode: moved ${travelled} day${travelled === 1 ? "" : "s"} forward`), 400);
     void syncSession().then((me) => {
       if (me === undefined) setAuthUnknown(true);
       if (me) {

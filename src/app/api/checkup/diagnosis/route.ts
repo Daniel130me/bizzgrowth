@@ -15,6 +15,7 @@ import {
   type TrendDirection,
 } from "@/lib/checkup";
 import { computeStake, currencySymbol, isBroadMarket, parseAmount, parseCloseRate, plainify, ratioText, stakeLinesForPrompt } from "@/lib/checkup-math";
+import { monthsLinesForPrompt, type MonthTotals } from "@/lib/owner-months";
 import { daysBeforeDeadline, moneyFindingsBlock, moneyLinesForPrompt, unpaidDue, withHarassmentSafety } from "@/lib/checkup-money";
 import { collectAllowedNumbers, dropUngroundedSentences, ungroundedNumbers, type AllowedNumbers } from "@/lib/grounding";
 import { NEXT_STEP_RULES, NEXT_STEP_SCHEMA, cleanNextStep, templateNextStep, type NextStep } from "@/lib/coach";
@@ -623,6 +624,8 @@ export async function POST(request: NextRequest) {
       checkinWords?: string[];
       /** Titles of steps already tried — never suggested again. */
       tried?: string[];
+      /** Their typed monthly totals (oldest first), with changes worked out in code. */
+      months?: MonthTotals[];
       /** The challenge to diagnose (default: the checkup's "where it feels stuck"). */
       challenge?: unknown;
       /** Their other challenges — for the order, and so this diagnosis stays on its own challenge. */
@@ -733,6 +736,11 @@ export async function POST(request: NextRequest) {
       computed.length
         ? `COMPUTED FROM THEIR OWN ESTIMATES (you may quote these exactly; do not change them or add other numbers):\n${computed.map((c) => `- ${c}`).join("\n")}`
         : "COMPUTED: none — nothing was worked out for this. Do no maths of your own; you may still quote the owner's own figures exactly as they said them.",
+      // Their typed monthly totals, with what changed worked out in code. Where these differ from
+      // what they said in the checkup, the totals are the measured record — weigh their story against them.
+      monthsLinesForPrompt(Array.isArray(body.months) ? body.months : [], cur).length
+        ? `\n${monthsLinesForPrompt(body.months, cur).join("\n")}\nThese monthly totals are their own records. If they contradict what the owner believes (for example the cause they named), say so kindly with these figures.`
+        : "",
       // Their figures challenge their own explanation: rule 1c's exception applies — say it.
       moneyFindingsBlock(facts.money, cur)
         ? `\n${moneyFindingsBlock(facts.money, cur)}\nThis is a case where their answers clearly show a bigger problem than the one they named (rule 1c): the insight leads with it, and the headline names ${unpaidDue(facts.money) ? "both the payment due and this" : "this"}. If it says a figure they stated doesn't add up, say so kindly in "meaning" and ask which months it came from.`

@@ -74,9 +74,11 @@ function DataCoverageScreen() {
               <Button variant="outline" onClick={() => navigate("manual-entry")}>
                 <PenLine className="mr-1.5 size-4" aria-hidden /> Enter totals manually
               </Button>
-              <Button variant="outline" onClick={() => navigate("csv-upload")}>
-                <FileSpreadsheet className="mr-1.5 size-4" aria-hidden /> Upload CSV
-              </Button>
+              {businessId === "user-workspace" ? null : (
+                <Button variant="outline" onClick={() => navigate("csv-upload")}>
+                  <FileSpreadsheet className="mr-1.5 size-4" aria-hidden /> Upload CSV
+                </Button>
+              )}
             </div>
           </div>
           <div className="grid w-full shrink-0 grid-cols-3 gap-3 lg:w-72 lg:grid-cols-1">

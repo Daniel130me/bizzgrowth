@@ -30,6 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { InfoBanner, PageHeader, SectionCard } from "@/components/shared/layout";
 import { useBizz } from "@/lib/store";
 import { getBusiness } from "@/lib/data/businesses";
+import { backTarget } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import type { ViewMap } from "../view-types";
 
@@ -73,6 +74,40 @@ function CsvUploadScreen() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const fileName = fileNameFor(business.type);
+
+  // This screen is a walkthrough with a sample file: it doesn't read an uploaded file yet.
+  // An owner is never shown it as if their file were imported — they're told plainly, and
+  // given the ways that do work.
+  if (businessId === "user-workspace") {
+    return (
+      <div className="mx-auto w-full max-w-2xl">
+        <PageHeader
+          title="Upload a file"
+          back={
+            <Button variant="ghost" size="sm" className="-ml-2 mb-2" onClick={() => navigate(backTarget("csv-upload", "data"))}>
+              Back
+            </Button>
+          }
+        />
+        <Card className="p-6">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+            <FileSpreadsheet className="size-5" aria-hidden />
+          </span>
+          <h2 className="mt-3 text-lg font-semibold">File upload isn&apos;t ready yet</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+            Nellovia can&apos;t read spreadsheet files yet, so nothing would be imported. Until it can, type your monthly totals — a few
+            numbers a month is enough for Nellovia to compare your months and show you what changed.
+          </p>
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+            <Button onClick={() => navigate("manual-entry")}>Type your monthly totals</Button>
+            <Button variant="outline" onClick={() => navigate("integrations")}>
+              See services you can connect
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-3xl">

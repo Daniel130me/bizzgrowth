@@ -17,6 +17,7 @@ import { sameTitle, similarChallenge, type Challenge } from "./challenges";
 import { shorten, tidyOwnerText } from "./checkup-math";
 import { SAME_SUBJECT, sharedWords } from "./overlap";
 import { ownerMonthsFromEntries } from "./data/user-business";
+import { monthTotalsOnly } from "./owner-months";
 import type { DiagnosisContent } from "./checkup";
 import type { Insight } from "./types";
 
@@ -45,9 +46,7 @@ export async function generateOwnerInsights(): Promise<boolean> {
   const s = useBizz.getState();
   const facts = s.checkup.facts;
   if (!facts) return false;
-  const months = ownerMonthsFromEntries(s.manualEntries)
-    .slice(-3)
-    .map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers }));
+  const months = ownerMonthsFromEntries(s.manualEntries).map(monthTotalsOnly);
   const focus = s.challenges.find((c) => c.workspaceId === OWN && c.status === "working") ?? null;
   try {
     const res = await fetch("/api/insights/generate", {

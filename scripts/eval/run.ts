@@ -26,7 +26,7 @@ import { acknowledge, baselineQuestion, COUNT_CHOICES, daysSince, fixDraftHint, 
 import { FOCUS_STAGES } from "@/lib/checkup";
 import type { ChallengeChatState, ChallengeTurnResult } from "@/lib/challenge-chat";
 import { getBusiness } from "@/lib/data/businesses";
-import { ownerMonthsFromEntries } from "@/lib/data/user-business";
+import { ownMonthTotals, ownerMonthsFromEntries } from "@/lib/data/user-business";
 import { collectAllowedNumbers, ungroundedNumbers } from "@/lib/grounding";
 import type { Brief, Insight } from "@/lib/types";
 
@@ -263,6 +263,7 @@ async function diagnosis(): Promise<void> {
     transcript: [...(f?.transcript ?? []), ...s.checkup.transcript],
     learnings,
     tried,
+    months: ownMonthTotals(s.manualEntries),
     challenge: f ? challengePayload(f) : null,
     others: openOthers.map(challengePayload),
     chooseFocus,
@@ -455,6 +456,7 @@ async function checkinAnswer(answerText: string, typed: boolean): Promise<void> 
     answers: all,
     learnings: s.coach.learnings.map((l) => l.text).slice(-6),
     tried: s.coach.steps.filter((x) => x.workspaceId === st.workspaceId).map((x) => x.step.title),
+    months: ownMonthTotals(s.manualEntries),
   });
   out(`   ${callLine(r as ApiResult)}`);
   if (!r.json.ok || !r.json.result) return out("   The check-in failed — the screen shows a retry.");
@@ -483,7 +485,7 @@ function askContext() {
       workspace: uw,
       facts: f,
       diagnosis: s.checkup.diagnosis,
-      months: months.map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers })),
+      months,
       coaching: coachingContext(s.coach, s.businessId),
       challenges: challengesContext(s.challenges.filter((c) => c.workspaceId === OWN)),
       transcript: s.checkup.transcript,
@@ -585,7 +587,7 @@ async function brief(kind: string): Promise<void> {
   const facts = s.checkup.facts;
   if (!facts) throw new Error("No checkup facts yet.");
   const uw = ws();
-  const months = ownerMonthsFromEntries(s.manualEntries).slice(-3).map((m) => ({ label: m.label, revenue: m.revenue, enquiries: m.enquiries, customers: m.customers }));
+  const months = ownMonthTotals(s.manualEntries);
   const r = await apiCall<{ ok?: boolean; brief?: Brief }>(ctx, "brief", "/api/brief/generate", {
     workspaceName: uw.name,
     country: uw.country,

@@ -2,6 +2,7 @@
 // Pure types + a tolerant JSON extractor — safe to import from both server and client.
 
 import type { DraftHint, NextStep } from "./coach";
+import type { MonthTotals } from "./owner-months";
 
 export type TrendDirection = "Increased" | "Decreased" | "About the same" | "Don't know";
 
@@ -299,8 +300,8 @@ export interface BusinessContextPayload {
     stepsDone?: string[];
     tools?: { kind: string; title: string }[];
   } | null;
-  /** Owner-entered monthly totals, oldest first. */
-  months?: { label: string; revenue?: number; enquiries?: number; customers?: number }[];
+  /** Owner-entered monthly totals (spend and orders included), oldest first, up to a year. */
+  months?: MonthTotals[];
   /** The step they are trying right now, and what earlier check-ins taught us. */
   coaching?: {
     active?: { title: string; kind: string; day: number; days: number; measure?: string; baseline?: string; nextCheckIn?: string } | null;

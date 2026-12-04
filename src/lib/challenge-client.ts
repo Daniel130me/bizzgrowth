@@ -5,6 +5,7 @@
 import { useBizz } from "./store";
 import { challengesContext, type Challenge } from "./challenges";
 import type { DiagnosisContent } from "./checkup";
+import { ownMonthTotals } from "./data/user-business";
 
 const OWN = "user-workspace";
 
@@ -41,6 +42,7 @@ export async function requestChallengeDiagnosis(id: string, opts: { rethink?: bo
         transcript: [...(c.transcript ?? []), ...s.checkup.transcript],
         learnings: s.coach.learnings.map((l) => l.text),
         tried: s.coach.steps.filter((x) => x.workspaceId === OWN).map((x) => x.step.title),
+        months: ownMonthTotals(s.manualEntries),
         challenge: challengePayload(c),
         others,
         rethink: opts.rethink === true,
