@@ -18,6 +18,7 @@ import type {
   TimelineEvent,
 } from "./types";
 import type { UserWorkspaceMeta, WorkspaceId } from "./data/businesses";
+import type { AccountWorkspace } from "./auth/types";
 import type { Brief, Insight } from "./types";
 import type { BusinessFacts, DiagnosisContent, ImprovedDiagnosis, TranscriptTurn } from "./checkup";
 import {
@@ -244,11 +245,13 @@ interface BizzState {
   /** Server session (from /api/auth/me): the real User id and Workspace id in Neon. */
   authUserId: string | null;
   authWorkspaceId: string | null;
+  /** Every active workspace membership returned by the authenticated session. */
+  authWorkspaces: AccountWorkspace[];
   /** Server-authorized access to platform administration. */
   authIsPlatformAdmin: boolean;
   /** True once /api/auth/me has answered for this page load. */
   authChecked: boolean;
-  setSession: (u: { id: string; name: string; email: string; jobRole?: string | null; workspaceId?: string | null; isPlatformAdmin?: boolean } | null) => void;
+  setSession: (u: { id: string; name: string; email: string; jobRole?: string | null; workspaceId?: string | null; workspaces?: AccountWorkspace[]; isPlatformAdmin?: boolean } | null) => void;
   addManualEntry: (entry: ManualEntry) => void;
   deleteManualEntry: (id: string) => void;
   setCheckupFacts: (facts: BusinessFacts, transcript: TranscriptTurn[]) => void;
@@ -1383,16 +1386,18 @@ export const useBizz = create<BizzState>((set, get) => ({
   },
   authUserId: null,
   authWorkspaceId: null,
+  authWorkspaces: [],
   authIsPlatformAdmin: false,
   authChecked: false,
   setSession: (u) => {
     if (!u) {
-      set({ authUserId: null, authWorkspaceId: null, authIsPlatformAdmin: false, authChecked: true });
+      set({ authUserId: null, authWorkspaceId: null, authWorkspaces: [], authIsPlatformAdmin: false, authChecked: true });
       return;
     }
     set({
       authUserId: u.id,
       authWorkspaceId: u.workspaceId ?? null,
+      authWorkspaces: u.workspaces ?? [],
       authIsPlatformAdmin: u.isPlatformAdmin === true,
       authChecked: true,
     });

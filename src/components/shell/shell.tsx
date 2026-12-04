@@ -48,7 +48,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useBizz, useBizzNotifications } from "@/lib/store";
 import { navigate } from "@/lib/router";
-import { signOut } from "@/lib/auth/client";
+import { signOut, switchAccountWorkspace } from "@/lib/auth/client";
+import { toast } from "sonner";
 import { getBusiness, DATE_RANGES } from "@/lib/data/businesses";
 import { TestBusinessBanner } from "@/components/screens/prototype/test-businesses";
 import { NelloviaLogo } from "@/components/brand/logo";
@@ -175,9 +176,24 @@ function WorkspaceSwitcher() {
   const businessId = useBizz((s) => s.businessId);
   const userWorkspace = useBizz((s) => s.userWorkspace);
   const setBusiness = useBizz((s) => s.setBusiness);
+  const authWorkspaceId = useBizz((s) => s.authWorkspaceId);
+  const authWorkspaces = useBizz((s) => s.authWorkspaces);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
   const facts = useBizz((s) => s.checkup.facts);
   const manualEntries = useBizz((s) => s.manualEntries);
   const business = getBusiness(businessId, userWorkspace, facts, manualEntries);
+  const switchWorkspace = async (workspaceId: string) => {
+    if (workspaceId === authWorkspaceId || switchingId) {
+      setBusiness("user-workspace");
+      return;
+    }
+    setSwitchingId(workspaceId);
+    const result = await switchAccountWorkspace(workspaceId);
+    if (!result.ok) {
+      setSwitchingId(null);
+      toast.error("Workspace switch failed", { description: result.error });
+    }
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -194,14 +210,24 @@ function WorkspaceSwitcher() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
-        {userWorkspace && (
+        {authWorkspaces.length > 0 && (
           <>
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Your workspace</DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => setBusiness("user-workspace")}>
-              <Building2 className="size-4 text-slate-400" aria-hidden />
-              <span className="flex-1">{userWorkspace.name}</span>
-              {businessId === "user-workspace" && <Badge className="bg-brand-600 text-[10px]">Current</Badge>}
-            </DropdownMenuItem>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Your businesses</DropdownMenuLabel>
+            {authWorkspaces.map((workspace) => {
+              const current = workspace.id === authWorkspaceId && businessId === "user-workspace";
+              return (
+                <DropdownMenuItem
+                  key={workspace.id}
+                  disabled={switchingId !== null}
+                  onSelect={() => void switchWorkspace(workspace.id)}
+                >
+                  <Building2 className="size-4 text-slate-400" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
+                  {switchingId === workspace.id && <span className="text-[10px] text-muted-foreground">Switching…</span>}
+                  {current && <Badge className="bg-brand-600 text-[10px]">Current</Badge>}
+                </DropdownMenuItem>
+              );
+            })}
             <DropdownMenuSeparator />
           </>
         )}

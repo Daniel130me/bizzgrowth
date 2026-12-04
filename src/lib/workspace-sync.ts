@@ -740,6 +740,24 @@ export function stopWorkspaceSync(): void {
   }
 }
 
+/**
+ * Remove the browser copy of the current workspace before loading another one.
+ * Call only after flushWorkspaceSync and a successful server-side switch.
+ */
+export function clearLocalWorkspaceCopy(): void {
+  stopWorkspaceSync();
+  for (const key of safeKeys()) {
+    if (!isSyncedKey(key)) continue;
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  }
+  try {
+    localStorage.removeItem(META_KEY);
+    sessionStorage.removeItem(RELOADED_KEY);
+  } catch {}
+}
+
 /* ------------------------------------------------------------------ */
 /* Other tabs                                                          */
 /* ------------------------------------------------------------------ */

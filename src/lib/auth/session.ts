@@ -9,6 +9,7 @@ import { createHash, randomBytes, randomUUID } from "crypto";
 import { cookies, headers } from "next/headers";
 import type { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import type { AccountWorkspace } from "@/lib/auth/types";
 
 // The cookie name keeps the old "bizz_" prefix on purpose: renaming it would sign everyone out.
 export const SESSION_COOKIE = "bizz_session";
@@ -25,6 +26,7 @@ export interface SessionUser {
   workspaceId: string | null;
   workspaceName: string | null;
   workspace: { type: string; country: string | null; currency: string } | null;
+  workspaces: AccountWorkspace[];
 }
 
 export function newId(): string {
@@ -106,6 +108,16 @@ type SessionRow = {
   jobRole: string | null;
   platformRole: string;
   sessionWorkspaceId: string | null;
+  workspaces: WorkspaceRow[];
+};
+
+type WorkspaceRow = {
+  id: string;
+  name: string;
+  type: string;
+  location: string | null;
+  currency: string;
+  role: AccountWorkspace["role"];
 };
 
 /** The logged-in user for this request, or null. Use in route handlers and server code. */
@@ -115,22 +127,43 @@ export async function getSession(): Promise<SessionUser | null> {
   const rows = await withDbRetry(
     () => db.$queryRaw<SessionRow[]>`
       SELECT s."id" AS "sessionId", u."id" AS "userId", u."email", u."name", u."jobRole",
-             u."platformRole"::text AS "platformRole", s."workspaceId" AS "sessionWorkspaceId"
-      FROM "AuthSession" s JOIN "User" u ON u."id" = s."userId"
+             u."platformRole"::text AS "platformRole", s."workspaceId" AS "sessionWorkspaceId",
+             COALESCE(access."workspaces", '[]'::jsonb) AS "workspaces"
+      FROM "AuthSession" s
+      JOIN "User" u ON u."id" = s."userId"
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(
+          jsonb_build_object(
+            'id', w."id",
+            'name', w."name",
+            'type', w."type"::text,
+            'location', w."location",
+            'currency', w."currency",
+            'role', m."role"::text
+          )
+          ORDER BY (w."id" = s."workspaceId") DESC, m."createdAt" ASC
+        ) AS "workspaces"
+        FROM "WorkspaceMembership" m
+        JOIN "Workspace" w ON w."id" = m."workspaceId"
+        WHERE m."userId" = u."id" AND m."status" = 'ACTIVE'
+      ) access ON TRUE
       WHERE s."tokenHash" = ${hashToken(token)} AND s."revokedAt" IS NULL AND s."expiresAt" > NOW()
       LIMIT 1`,
   );
   const row = rows[0];
   if (!row) return null;
 
-  // Workspace: the one pinned on the session, else the user's first active membership.
-  const ws = await withDbRetry(
-    () => db.$queryRaw<{ id: string; name: string; type: string; location: string | null; currency: string }[]>`
-      SELECT w."id", w."name", w."type"::text AS "type", w."location", w."currency" FROM "WorkspaceMembership" m JOIN "Workspace" w ON w."id" = m."workspaceId"
-      WHERE m."userId" = ${row.userId} AND m."status" = 'ACTIVE'
-      ORDER BY (w."id" = ${row.sessionWorkspaceId ?? ""}) DESC, m."createdAt" ASC
-      LIMIT 1`,
-  );
+  // The lateral aggregate above returns all authorized workspaces in the same
+  // database round-trip as the session. The pinned workspace is ordered first.
+  const workspaces: AccountWorkspace[] = row.workspaces.map((workspace) => ({
+    id: workspace.id,
+    name: workspace.name,
+    type: workspace.type === "ECOMMERCE" ? "ecommerce" : "service",
+    country: workspace.location,
+    currency: workspace.currency,
+    role: workspace.role,
+  }));
+  const active = workspaces[0] ?? null;
 
   // Touch lastSeenAt at most every few minutes (cheap, best effort).
   db.$executeRaw`UPDATE "AuthSession" SET "lastSeenAt" = NOW()
@@ -143,11 +176,12 @@ export async function getSession(): Promise<SessionUser | null> {
     name: row.name,
     jobRole: row.jobRole,
     platformRole: row.platformRole,
-    workspaceId: ws[0]?.id ?? null,
-    workspaceName: ws[0]?.name ?? null,
-    workspace: ws[0]
-      ? { type: ws[0].type === "ECOMMERCE" ? "ecommerce" : "service", country: ws[0].location, currency: ws[0].currency }
+    workspaceId: active?.id ?? null,
+    workspaceName: active?.name ?? null,
+    workspace: active
+      ? { type: active.type, country: active.country, currency: active.currency }
       : null,
+    workspaces,
   };
 }
 
@@ -178,5 +212,6 @@ export function publicUser(s: SessionUser) {
     workspaceId: s.workspaceId,
     workspaceName: s.workspaceName,
     workspace: s.workspace,
+    workspaces: s.workspaces,
   };
 }

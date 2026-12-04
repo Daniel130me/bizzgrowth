@@ -4,9 +4,10 @@
 
 import { useBizz } from "@/lib/store";
 import type { UserWorkspaceMeta } from "@/lib/data/businesses";
+import type { AccountWorkspace } from "@/lib/auth/types";
 import { restoreFinishedCheckup } from "@/lib/checkup-restore";
 import { navigate } from "@/lib/router";
-import { flushWorkspaceSync, isParkedKey, parkOwnerData, stopWorkspaceSync, syncWorkspaceData } from "@/lib/workspace-sync";
+import { clearLocalWorkspaceCopy, flushWorkspaceSync, isParkedKey, parkOwnerData, stopWorkspaceSync, syncWorkspaceData } from "@/lib/workspace-sync";
 
 export interface MeUser {
   id: string;
@@ -16,6 +17,7 @@ export interface MeUser {
   workspaceId: string | null;
   workspaceName: string | null;
   workspace: { type: string; country: string | null; currency: string } | null;
+  workspaces: AccountWorkspace[];
   accountType: "business" | "specialist";
   specialistStatus: string | null;
   isPlatformAdmin: boolean;
@@ -41,6 +43,22 @@ async function post(path: string, body?: unknown): Promise<Result> {
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string; field?: string; accountType?: "business" | "specialist" };
     if (res.ok) return { ok: true, accountType: data.accountType };
+    return { ok: false, status: res.status, error: data.error || "Something went wrong. Please try again.", field: data.field };
+  } catch {
+    return { ok: false, status: 0, error: "You appear to be offline. Check your connection and try again." };
+  }
+}
+
+async function patch(path: string, body: unknown): Promise<Result> {
+  try {
+    const res = await fetch(path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; field?: string };
+    if (res.ok) return { ok: true };
     return { ok: false, status: res.status, error: data.error || "Something went wrong. Please try again.", field: data.field };
   } catch {
     return { ok: false, status: 0, error: "You appear to be offline. Check your connection and try again." };
@@ -200,7 +218,27 @@ export async function saveWorkspace(input: {
   currency?: string;
   website?: string;
 }): Promise<Result> {
+  // Creating another business changes the server-pinned workspace. Save the
+  // current business first so its browser-only changes remain available when
+  // the owner switches back later.
+  await flushWorkspaceSync();
   const r = await post("/api/auth/workspace", input);
   if (r.ok) await syncSession({ keepPage: true });
   return r;
+}
+
+/** Persist pending changes, authorize the switch on the server, then load the
+ * selected workspace's own saved data into a clean browser copy. */
+export async function switchAccountWorkspace(workspaceId: string): Promise<Result> {
+  const current = useBizz.getState().authWorkspaceId;
+  if (!workspaceId || workspaceId === current) return { ok: true };
+
+  await flushWorkspaceSync();
+  const result = await patch("/api/auth/workspace", { workspaceId });
+  if (!result.ok) return result;
+
+  clearLocalWorkspaceCopy();
+  window.history.replaceState(null, "", "#/home");
+  window.location.reload();
+  return result;
 }
