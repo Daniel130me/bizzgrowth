@@ -197,19 +197,19 @@ function WorkspaceSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-1.5 font-semibold sm:gap-2 sm:px-2">
+        <Button variant="ghost" size="sm" className="h-10 min-w-0 gap-1.5 px-1.5 font-semibold sm:h-9 sm:gap-2 sm:px-2">
           {/* The business's own initial, as a light avatar so it never reads as Nellovia's logo. */}
           <span className="flex size-6 items-center justify-center rounded-md bg-brand-100 text-[11px] font-bold text-brand-700" aria-hidden>
             {business.name.slice(0, 1)}
           </span>
-          <span className="max-w-24 truncate sm:max-w-36">{business.name}</span>
+          <span className="max-w-20 truncate max-[374px]:hidden sm:max-w-36">{business.name}</span>
           <Badge variant="outline" className="hidden bg-slate-50 px-1.5 text-[10px] font-normal text-slate-500 sm:inline-flex">
             {business.type === "service" ? "Service" : "Ecommerce"}
           </Badge>
-          <ChevronDown className="size-3.5 text-slate-400" aria-hidden />
+          <ChevronDown className="hidden size-3.5 text-slate-400 min-[375px]:block" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
+      <DropdownMenuContent align="start" className="w-[calc(100vw-1rem)] max-w-72">
         {authWorkspaces.length > 0 && (
           <>
             <DropdownMenuLabel className="text-xs text-muted-foreground">Your businesses</DropdownMenuLabel>
@@ -269,7 +269,7 @@ function DateRangeControl() {
           <span className="sr-only sm:hidden">Change date range</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-[calc(100vw-1rem)] max-w-64">
         <DropdownMenuLabel className="text-xs text-muted-foreground">Reporting period</DropdownMenuLabel>
         {DATE_RANGES.map((r) => (
           <DropdownMenuItem key={r.id} onClick={() => setDateRange(r.id)} className={cn(dateRange === r.id && "bg-brand-50 text-brand-700")}>
@@ -291,12 +291,12 @@ function NotificationsMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative size-9" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
+        <Button variant="ghost" size="icon" className="relative size-10 sm:size-9" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
           <Bell className="size-4.5" aria-hidden />
           {unread > 0 && <span className="absolute right-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white tnum">{unread}</span>}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-96">
+      <DropdownMenuContent align="end" className="w-[calc(100vw-1rem)] max-w-96">
         <div className="flex items-center justify-between px-2 py-1.5">
           <p className="text-sm font-semibold">Notifications</p>
           {unread > 0 && (
@@ -336,10 +336,10 @@ function UserMenu() {
           <span className="flex size-7 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">
             {user.name.split(" ").map((p) => p[0]).join("")}
           </span>
-          <ChevronDown className="size-3.5 text-slate-400" aria-hidden />
+          <ChevronDown className="hidden size-3.5 text-slate-400 min-[375px]:block" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-[calc(100vw-1rem)] max-w-56">
         <DropdownMenuLabel>
           <p className="text-sm font-medium">{user.name}</p>
           <p className="text-xs font-normal text-muted-foreground">{user.email}</p>
@@ -365,17 +365,17 @@ export function AppShell({ children, route }: { children: React.ReactNode; route
   const manualEntries = useBizz((s) => s.manualEntries);
   const business = getBusiness(businessId, userWorkspace, facts, manualEntries);
   return (
-    <div className="flex min-h-screen w-full">
+    <div className="flex min-h-dvh w-full">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r bg-white lg:block" aria-label="Primary sidebar">
         <SidebarContent route={route} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-white/95 px-3 backdrop-blur sm:px-4">
-          <Button variant="ghost" size="icon" className="size-9 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b bg-white/95 px-2 backdrop-blur sm:gap-2 sm:px-4">
+          <Button variant="ghost" size="icon" className="size-10 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
             <Menu className="size-5" aria-hidden />
           </Button>
           <WorkspaceSwitcher />
-          <div className="ml-auto flex items-center gap-0.5 sm:gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-1.5">
             <span
               className={cn(
                 "mr-1 hidden items-center gap-1.5 text-[11px] text-muted-foreground xl:flex",
@@ -397,7 +397,7 @@ export function AppShell({ children, route }: { children: React.ReactNode; route
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
             <button className="absolute inset-0 bg-slate-900/40" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />
-            <div className="absolute inset-y-0 left-0 w-64 bg-white shadow-xl">
+            <div className="absolute inset-y-0 left-0 w-[min(18rem,calc(100vw-2rem))] bg-white shadow-xl">
               <div className="flex h-14 items-center justify-between border-b px-4">
                 <Logo />
                 <Button variant="ghost" size="icon" className="size-8" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
@@ -412,7 +412,7 @@ export function AppShell({ children, route }: { children: React.ReactNode; route
         )}
         {/* Development only: while a test business is open, the way back to your own data. */}
         <TestBusinessBanner />
-        <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main" className="flex-1 px-3 py-5 min-[375px]:px-4 sm:px-6 sm:py-6 lg:px-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
       </div>
@@ -490,31 +490,31 @@ function AdminSidebarContent({ route, onNavigate }: { route: string; onNavigate?
 export function AdminShell({ children, route }: { children: React.ReactNode; route: string }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   return (
-    <div className="flex min-h-screen w-full bg-slate-50">
+    <div className="flex min-h-dvh w-full bg-slate-50">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 bg-slate-900 lg:block" aria-label="Admin sidebar">
         <AdminSidebarContent route={route} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur sm:gap-3 sm:px-4">
           <Button variant="ghost" size="icon" className="size-9 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open admin navigation">
             <Menu className="size-5" aria-hidden />
           </Button>
-          <p className="text-sm font-semibold">Platform administration</p>
-          <Badge variant="outline" className="border-slate-300 bg-slate-50 text-[10px] font-medium text-slate-600">Restricted access</Badge>
-          <Button variant="ghost" size="sm" className="ml-auto text-slate-600" onClick={adminSignOut}>
+          <p className="truncate text-sm font-semibold">Platform administration</p>
+          <Badge variant="outline" className="hidden border-slate-300 bg-slate-50 text-[10px] font-medium text-slate-600 sm:inline-flex">Restricted access</Badge>
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0 px-2 text-slate-600 sm:px-3" onClick={adminSignOut} aria-label="Sign out">
             <LogOut className="size-4" aria-hidden />
-            Sign out
+            <span className="hidden sm:inline">Sign out</span>
           </Button>
         </header>
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
             <button className="absolute inset-0 bg-slate-900/40" onClick={() => setMobileOpen(false)} aria-label="Close admin navigation" />
-            <div className="absolute inset-y-0 left-0 w-64 bg-slate-900 shadow-xl">
+            <div className="absolute inset-y-0 left-0 w-[min(18rem,calc(100vw-2rem))] bg-slate-900 shadow-xl">
               <AdminSidebarContent route={route} onNavigate={() => setMobileOpen(false)} />
             </div>
           </div>
         )}
-        <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main" className="flex-1 px-3 py-5 min-[375px]:px-4 sm:px-6 sm:py-6 lg:px-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
       </div>
@@ -530,7 +530,7 @@ export function OnboardingLayout({ children, route }: { children: React.ReactNod
   const stepIndex =
     route === "welcome" || route === "create-workspace" ? 0 : route === "checkup-intro" || route === "onboarding-chat" || route === "journey-confirm" || route === "business-understanding" ? 1 : route.startsWith("first-diagnosis") || route === "improve-diagnosis" ? 2 : 3;
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-dvh flex-col bg-slate-50">
       <header className="sticky top-0 z-30 border-b bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Logo />
@@ -555,8 +555,8 @@ export function OnboardingLayout({ children, route }: { children: React.ReactNod
           </Button>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">{children}</main>
-      <footer className="border-t bg-white px-6 py-4 text-center text-xs text-muted-foreground">
+      <main id="main" className="mx-auto w-full max-w-4xl flex-1 px-3 py-6 min-[375px]:px-4 sm:px-6 sm:py-8">{children}</main>
+      <footer className="border-t bg-white px-4 py-4 text-center text-xs leading-relaxed text-muted-foreground sm:px-6">
         Private checkup · Exact figures optional — estimates are fine · You can connect accounts later · Never shared with other businesses
       </footer>
     </div>
@@ -568,7 +568,7 @@ export function OnboardingLayout({ children, route }: { children: React.ReactNod
 export function PublicLayout({ children, route }: { children: React.ReactNode; route: string }) {
   const isAuth = ["signup", "signin", "verify-email", "forgot-password", "reset-password", "accept-invite"].includes(route);
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-dvh flex-col bg-white">
       <header className="sticky top-0 z-30 border-b bg-white/95 backdrop-blur">
         <div className={cn("mx-auto flex h-14 items-center justify-between gap-3 px-4 sm:px-6", isAuth ? "max-w-4xl" : "max-w-6xl")}>
           <Logo />
@@ -608,5 +608,5 @@ export function PublicLayout({ children, route }: { children: React.ReactNode; r
 }
 
 export function BareLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-slate-50">{children}</div>;
+  return <div className="min-h-dvh bg-slate-50">{children}</div>;
 }

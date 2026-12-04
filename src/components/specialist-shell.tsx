@@ -13,18 +13,18 @@ export function SpecialistShell({ children, route }: { children: React.ReactNode
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-dvh bg-slate-50">
       <header className="sticky top-0 z-30 border-b bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <button className="flex items-center rounded-lg" onClick={() => navigate("specialist/dashboard")}>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 min-[375px]:px-4 sm:gap-4 sm:px-6">
+          <button className="flex min-w-0 items-center rounded-lg" onClick={() => navigate("specialist/dashboard")}>
             <NelloviaLogo suffix="Specialists" />
           </button>
           <nav className="flex items-center gap-1" aria-label="Specialist navigation">
             <Button variant={route === "specialist/dashboard" ? "secondary" : "ghost"} size="sm" onClick={() => navigate("specialist/dashboard")}>
-              <LayoutDashboard className="mr-1.5 size-4" aria-hidden /> Dashboard
+              <LayoutDashboard className="size-4 sm:mr-1.5" aria-hidden /> <span className="hidden sm:inline">Dashboard</span>
             </Button>
             <Button variant={route === "specialist/onboarding" ? "secondary" : "ghost"} size="sm" onClick={() => navigate("specialist/onboarding")}>
-              <UserRound className="mr-1.5 size-4" aria-hidden /> Profile
+              <UserRound className="size-4 sm:mr-1.5" aria-hidden /> <span className="hidden sm:inline">Profile</span>
             </Button>
             <Button variant="ghost" size="icon" onClick={() => void leave()} aria-label="Sign out">
               <LogOut className="size-4" />
@@ -32,7 +32,7 @@ export function SpecialistShell({ children, route }: { children: React.ReactNode
           </nav>
         </div>
       </header>
-      <main className="px-4 py-6 sm:px-6">{children}</main>
+      <main className="px-3 py-5 min-[375px]:px-4 sm:px-6 sm:py-6">{children}</main>
     </div>
   );
 }

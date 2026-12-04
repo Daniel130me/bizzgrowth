@@ -20,17 +20,17 @@ export function PageHeader({
   back?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-5 sm:mb-6">
       {back}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
+            <h1 className="min-w-0 text-balance text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
             {badge}
           </div>
-          {description ? <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p> : null}
+          {description ? <p className="mt-1 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground">{description}</p> : null}
         </div>
-        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">{actions}</div> : null}
       </div>
     </div>
   );
@@ -73,15 +73,15 @@ export function SectionCard({
   return (
     <Card className={cn("p-0", className)}>
       {(title || action) && (
-        <div className="flex flex-wrap items-start justify-between gap-2 border-b px-5 py-4">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b px-4 py-4 sm:px-5">
+          <div className="min-w-0">
             {title && <h2 className="text-sm font-semibold">{title}</h2>}
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
           {action}
         </div>
       )}
-      <div className={cn("p-5", contentClassName)}>{children}</div>
+      <div className={cn("p-4 sm:p-5", contentClassName)}>{children}</div>
     </Card>
   );
 }
@@ -123,7 +123,7 @@ export function IntelligenceDetail({
   return (
     <div className="mx-auto w-full max-w-4xl">
       <p className={cn("text-xs font-semibold uppercase tracking-wide", eyebrowClass ?? "text-brand-600")}>{eyebrow}</p>
-      <h1 className="mt-1.5 text-2xl font-bold tracking-tight">{title}</h1>
+      <h1 className="mt-1.5 text-balance text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
       {meta ? <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div> : null}
       {actions ? <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div> : null}
       <div className="mt-6 space-y-5">{children}</div>

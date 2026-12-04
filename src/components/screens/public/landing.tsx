@@ -236,12 +236,12 @@ export default function LandingScreen() {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(29,161,242,0.10),rgba(29,161,242,0.04)_45%,transparent_75%)]"
           aria-hidden
         />
-        <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-16 text-center sm:px-6 sm:pb-24 sm:pt-24">
-          <Badge variant="outline" className="mb-6 gap-1.5 bg-white px-3 py-1 text-xs font-normal text-slate-600">
+        <div className="relative mx-auto max-w-6xl px-4 pb-14 pt-12 text-center sm:px-6 sm:pb-24 sm:pt-24">
+          <Badge variant="outline" className="mb-5 max-w-full whitespace-normal bg-white px-3 py-1 text-center text-xs font-normal leading-relaxed text-slate-600 sm:mb-6">
             <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
             Private beta — now onboarding growing businesses
           </Badge>
-          <h1 className="mx-auto max-w-3xl text-balance text-4xl font-bold leading-tight tracking-tight text-slate-900 sm:text-5xl">
+          <h1 className="mx-auto max-w-3xl text-balance text-[2rem] font-bold leading-tight tracking-tight text-slate-900 min-[375px]:text-4xl sm:text-5xl">
             Understand what is driving your business growth —{" "}
             <span className="text-brand-600">
               and what to fix next.
@@ -252,11 +252,11 @@ export default function LandingScreen() {
             clear decisions.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button size="lg" className="h-12 px-6 text-base" onClick={() => navigate("signup")}>
+            <Button size="lg" className="h-12 w-full px-4 text-base sm:w-auto sm:px-6" onClick={() => navigate("signup")}>
               Get a private business checkup
               <ArrowRight className="size-4" aria-hidden />
             </Button>
-            <Button size="lg" variant="outline" className="h-12 bg-white px-6 text-base" onClick={exploreSample}>
+            <Button size="lg" variant="outline" className="h-12 w-full bg-white px-4 text-base sm:w-auto sm:px-6" onClick={exploreSample}>
               Explore a sample business
             </Button>
           </div>
@@ -308,7 +308,7 @@ export default function LandingScreen() {
                 ))}
               </div>
             </div>
-            <Card className="p-6 shadow-sm">
+            <Card className="p-4 shadow-sm sm:p-6">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Signals your business already produces
               </p>
@@ -391,7 +391,7 @@ export default function LandingScreen() {
               </div>
               <ProvenanceBadge provenance="ai-interpretation" />
             </div>
-            <div className="grid grid-cols-2 gap-3 p-5 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 p-4 min-[360px]:grid-cols-2 sm:p-5 lg:grid-cols-4">
               {diagnosisTiles.map((t) => (
                 <div key={t.label} className="rounded-lg border bg-white p-3.5">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{t.label}</p>
@@ -441,7 +441,7 @@ export default function LandingScreen() {
             {MODELS.map((m) => {
               const Icon = m.icon;
               return (
-                <Card key={m.title} className="flex h-full flex-col p-6 shadow-sm">
+                <Card key={m.title} className="flex h-full flex-col p-4 shadow-sm sm:p-6">
                   <span className="flex size-10 items-center justify-center rounded-lg bg-brand-50">
                     <Icon className="size-5 text-brand-600" aria-hidden />
                   </span>
@@ -515,7 +515,7 @@ export default function LandingScreen() {
           />
           <div className="mt-10 grid gap-4 lg:grid-cols-3">
             {TESTIMONIALS.map((t) => (
-              <Card key={t.name} className="flex h-full flex-col p-6 shadow-sm">
+              <Card key={t.name} className="flex h-full flex-col p-4 shadow-sm sm:p-6">
                 <Quote className="size-5 text-slate-300" aria-hidden />
                 <p className="mt-3 flex-1 text-sm leading-relaxed text-slate-700">&ldquo;{t.quote}&rdquo;</p>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t pt-4">

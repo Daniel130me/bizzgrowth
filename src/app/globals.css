@@ -137,13 +137,24 @@
 }
 
 @layer base {
+  html {
+    /* Prevent incidental decorative overflow without disabling scroll inside tables and tabs. */
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
   * {
     /* Full-strength ring colour for the browser's own keyboard focus outline (5.35:1 on white). */
     @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
+    min-height: 100dvh;
+    overflow-wrap: break-word;
     font-feature-settings: "cv11", "ss01";
+  }
+  img,
+  svg {
+    max-width: 100%;
   }
 }
 
@@ -167,6 +178,13 @@
 }
 *::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+@media (max-width: 639px) {
+  *::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
 }
 
 /* Recharts focus outline cleanup */
